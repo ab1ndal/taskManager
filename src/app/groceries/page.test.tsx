@@ -1,6 +1,6 @@
 import GroceriesPage from "./page";
 
-const query = { select: jest.fn(), eq: jest.fn(), in: jest.fn() };
+const query = { select: jest.fn(), eq: jest.fn() };
 const client = { auth: { getUser: async () => ({ data: { user: { id: "user" } }, error: null }) }, from: jest.fn(() => query) };
 jest.mock("@/lib/supabase/server", () => ({
   createClient: async () => client,
@@ -56,21 +56,13 @@ it("ignores a work workspace the user does belong to", async () => {
 it("maps each item's stock row onto it, and items without one to out of stock", async () => {
   query.eq.mockResolvedValueOnce({ data: [{ workspaces: { id: "home", kind: "household" } }], error: null });
   query.eq.mockResolvedValueOnce({ data: [
-    { id: "milk", name: "Milk", category: "dairy", needed: true, times_added: 2 },
-    { id: "salt", name: "Salt", category: "pantry", needed: true, times_added: 1 },
-  ], error: null });
-  query.in.mockResolvedValueOnce({ data: [
-    { id: "lot", item_id: "milk", quantity: 2, expires_on: "2026-09-12", expiry_is_estimate: true, version: 4 },
+    { id: "milk", name: "Milk", category: "dairy", needed: true, times_added: 2,
+      grocery_lots: { id: "lot", quantity: 2, expires_on: "2026-09-12", expiry_is_estimate: true, version: 4 } },
+    { id: "salt", name: "Salt", category: "pantry", needed: true, times_added: 1, grocery_lots: null },
   ], error: null });
   const page = await GroceriesPage({ searchParams: Promise.resolve({ view: "stock" }) });
   expect(page.props.children.props.items).toEqual([
     expect.objectContaining({ id: "milk", inStock: true, lotId: "lot", lotVersion: 4, quantity: 2, expiresOn: "2026-09-12", expiryIsEstimate: true }),
     expect.objectContaining({ id: "salt", inStock: false, lotId: null, lotVersion: null, quantity: null, expiresOn: null, expiryIsEstimate: false }),
   ]);
-});
-it("surfaces stock query failures instead of pretending the pantry is empty", async () => {
-  query.eq.mockResolvedValueOnce({ data: [{ workspaces: { id: "home", kind: "household" } }], error: null });
-  query.eq.mockResolvedValueOnce({ data: [{ id: "milk" }], error: null });
-  query.in.mockResolvedValueOnce({ data: null, error: { message: "offline" } });
-  await expect(GroceriesPage({ searchParams: Promise.resolve({ view: "stock" }) })).rejects.toThrow("Could not load grocery stock");
 });

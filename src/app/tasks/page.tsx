@@ -5,6 +5,37 @@ import { toLocalInputValue } from "./recurrence-time";
 
 type SearchParams = Promise<{ workspace?: string; view?: string }>;
 
+// The Supabase client is untyped, so the shapes the two selects below ask for are written out.
+type MemberRow = {
+  id: string;
+  workspace_id: string;
+  auth_user_id: string;
+  display_name: string;
+  workspaces: { id: string; name: string; kind: string };
+};
+
+type AssignmentRow = {
+  member_sort_key: number;
+  tasks: {
+    id: string;
+    title: string;
+    description: string | null;
+    due_at: string | null;
+    completed_at: string | null;
+    workspace_id: string;
+    task_assignments: { member_id: string }[];
+    // One object, not a list: task_rules.task_id is unique (migration 012).
+    task_rules: {
+      frequency: "daily" | "weekly" | "monthly";
+      interval_count: number;
+      next_run_at: string;
+      default_due_offset_hours: number | null;
+      is_active: boolean;
+    } | null;
+    subtasks: (RawTask["subtasks"][number] & { created_at: string })[];
+  };
+};
+
 export default async function TasksPage({
   searchParams,
 }: {
@@ -19,60 +50,53 @@ export default async function TasksPage({
   } = await getUser();
 
   if (userError) {
-    console.error("tasks: supabase.auth.getUser failed", { error: userError.message });
+    console.error("tasks: reading the session failed", { error: userError.message });
   }
 
-  // Every query below runs on the user-scoped client, so RLS is what decides what comes back. The
-  // explicit id filters are for shaping the result, not for access control — migration 007 made the
-  // policies non-recursive, which is what allowed the service-role client to be dropped from this
-  // read path. Signed out, these return nothing rather than everything.
+  // Both queries run on the user-scoped client, so RLS decides what comes back: every member of the
+  // caller's workspaces, and only tasks assigned to them. They do not depend on each other, and
+  // everything a task needs is embedded, so the page costs one round trip however many tasks exist.
+  // Filtering by a list of task ids instead would also outgrow the URL as completed tasks pile up.
+  const [membersResult, assignmentsResult] = user
+    ? await Promise.all([
+        supabase
+          .from("workspace_members")
+          .select("id, workspace_id, auth_user_id, display_name, workspaces!inner(id, name, kind)"),
+        supabase
+          .from("task_assignments")
+          .select(
+            `member_sort_key,
+             workspace_members!inner(auth_user_id),
+             tasks!inner(
+               id, title, description, due_at, completed_at, workspace_id,
+               task_assignments(member_id),
+               task_rules!task_rules_task_id_fkey(frequency, interval_count, next_run_at, default_due_offset_hours, is_active),
+               subtasks:tasks!parent_task_id(id, title, completed_at, description, due_at, created_at)
+             )`
+          )
+          .eq("workspace_members.auth_user_id", user.id)
+          .is("tasks.parent_task_id", null)
+          .order("member_sort_key", { ascending: true }),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }];
 
-  // Query 1a: the current user's own member rows
+  // An unread error here rendered as "No tasks yet", which is a lie the user might act on.
+  if (membersResult.error) throw new Error("Could not load workspaces", { cause: membersResult.error });
+  if (assignmentsResult.error) throw new Error("Could not load tasks", { cause: assignmentsResult.error });
 
-  const { data: myOwnMembers } = user
-    ? await supabase
-        .from("workspace_members")
-        .select("id, workspace_id")
-        .eq("auth_user_id", user.id)
-    : { data: [] };
+  const allMembers = membersResult.data as unknown as MemberRow[];
+  const assignments = assignmentsResult.data as unknown as AssignmentRow[];
 
-  const myWorkspaceIds = (myOwnMembers ?? []).map((m) => m.workspace_id);
-
-  // Query 1a': all members in the user's workspaces (for shared-task display)
-  const { data: allMembers } = myWorkspaceIds.length
-    ? await supabase
-        .from("workspace_members")
-        .select("id, workspace_id, auth_user_id, display_name")
-        .in("workspace_id", myWorkspaceIds)
-    : { data: [] };
-
-  // Query 1b: workspaces the current user belongs to
-  const { data: workspacesData } = myWorkspaceIds.length
-    ? await supabase
-        .from("workspaces")
-        .select("id, name, kind")
-        .in("id", myWorkspaceIds)
-    : { data: [] };
-
-  const myMembers = (allMembers ?? []).filter((m) => m.auth_user_id === user?.id);
+  const myMembers = allMembers.filter((m) => m.auth_user_id === user?.id);
   const myMemberIds = myMembers.map((m) => m.id);
 
-  // Build a lookup from workspace id → workspace row
-  const workspaceById: Record<string, { id: string; name: string; kind: string }> = {};
-  (workspacesData ?? []).forEach((ws) => {
-    workspaceById[ws.id] = ws;
-  });
-
-  // Derive workspace map for sidebar + modal
   const workspaceMap: Record<
     string,
     { id: string; name: string; kind: string; members: { id: string; display_name: string }[] }
   > = {};
-  (allMembers ?? []).forEach((m) => {
-    const ws = workspaceById[m.workspace_id];
-    if (!ws) return;
-    if (!workspaceMap[ws.id]) workspaceMap[ws.id] = { ...ws, members: [] };
-    workspaceMap[ws.id].members.push({ id: m.id, display_name: m.display_name });
+  allMembers.forEach((m) => {
+    workspaceMap[m.workspace_id] ??= { ...m.workspaces, members: [] };
+    workspaceMap[m.workspace_id].members.push({ id: m.id, display_name: m.display_name });
   });
   const myWorkspaces = Object.values(workspaceMap).filter((ws) =>
     myMembers.some((m) => m.workspace_id === ws.id)
@@ -81,117 +105,34 @@ export default async function TasksPage({
   const memberIdByWorkspaceId: Record<string, string> = {};
   myMembers.forEach((m) => { memberIdByWorkspaceId[m.workspace_id] = m.id; });
 
-  // Query 2: task assignments for current user (sort key + task IDs)
-  const { data: myAssignments } = myMemberIds.length
-    ? await supabase
-        .from("task_assignments")
-        .select("task_id, member_sort_key")
-        .in("member_id", myMemberIds)
-        .order("member_sort_key", { ascending: true })
-    : { data: [] };
-
-  const myTaskIds = (myAssignments ?? []).map((a) => a.task_id);
-  const sortKeyByTaskId: Record<string, number> = {};
-  (myAssignments ?? []).forEach((a) => {
-    sortKeyByTaskId[a.task_id] = a.member_sort_key as number;
-  });
-
-  // Query 3a: full task data
-  const { data: tasksData } = myTaskIds.length
-    ? await supabase
-        .from("tasks")
-        .select("id, title, description, due_at, completed_at, parent_task_id, workspace_id")
-        .in("id", myTaskIds)
-        .is("parent_task_id", null)
-    : { data: [] };
-
-  // Query 3b: all assignments for these tasks (for assignee count / shared detection)
-  const { data: allAssignments } = myTaskIds.length
-    ? await supabase
-        .from("task_assignments")
-        .select("task_id, member_id")
-        .in("task_id", myTaskIds)
-    : { data: [] };
-
-  const assigneeCounts: Record<string, number> = {};
-  const memberIdsByTaskId: Record<string, string[]> = {};
-  (allAssignments ?? []).forEach((a) => {
-    assigneeCounts[a.task_id] = (assigneeCounts[a.task_id] ?? 0) + 1;
-    if (!memberIdsByTaskId[a.task_id]) memberIdsByTaskId[a.task_id] = [];
-    memberIdsByTaskId[a.task_id].push(a.member_id as string);
-  });
-
-  // Query 3c: recurrence for these tasks. RLS scopes task_rules to tasks the user is assigned to,
-  // so this needs no membership filter of its own.
-  //
-  // Deliberately unfiltered on `is_active`: a paused rule still has to reach the edit modal so
-  // re-enabling it restores the schedule the user set rather than overwriting it with fresh
-  // defaults. `is_active` alone decides the badge (below); `recurrence` carries the stored values
-  // regardless of whether the rule is currently active.
-  const { data: rulesData } = myTaskIds.length
-    ? await supabase
-        .from("task_rules")
-        .select("task_id, frequency, interval_count, next_run_at, default_due_offset_hours, is_active")
-        .in("task_id", myTaskIds)
-    : { data: [] };
-
-  const recurrenceByTaskId: Record<string, NonNullable<RawTask["recurrence"]>> = {};
-  const activeByTaskId: Record<string, boolean> = {};
-  (rulesData ?? []).forEach((r) => {
-    recurrenceByTaskId[r.task_id as string] = {
-      frequency: r.frequency as "daily" | "weekly" | "monthly",
-      intervalCount: r.interval_count as number,
-      firstRunAt: toLocalInputValue(r.next_run_at as string),
-      dueOffsetHours: (r.default_due_offset_hours as number | null) ?? null,
-    };
-    activeByTaskId[r.task_id as string] = Boolean(r.is_active);
-  });
-
-  // Query 4: subtasks for all parent tasks
-  const parentTaskIds = (tasksData ?? []).map((t) => t.id);
-  const { data: subtasksData } = parentTaskIds.length
-    ? await supabase
-        .from("tasks")
-        .select("id, title, completed_at, description, due_at, parent_task_id")
-        .in("parent_task_id", parentTaskIds)
-    : { data: [] };
-
-  const subtasksByParentId: Record<string, RawTask["subtasks"]> = {};
-  (subtasksData ?? []).forEach((s) => {
-    const pid = s.parent_task_id as string;
-    if (!subtasksByParentId[pid]) subtasksByParentId[pid] = [];
-    subtasksByParentId[pid].push({
-      id: s.id,
-      title: s.title,
-      completed_at: s.completed_at,
-      description: s.description ?? null,
-      due_at: s.due_at ?? null,
-    });
-  });
-
-  // Shape into RawTask[]
-  const rawTasks: RawTask[] = (tasksData ?? []).map((t) => {
-    const ws = workspaceMap[t.workspace_id as string] ?? {
-      id: t.workspace_id as string,
-      name: "Unknown",
-      kind: "work",
-    };
+  const rawTasks: RawTask[] = assignments.map(({ member_sort_key, tasks: t }) => {
+    const ws = workspaceMap[t.workspace_id] ?? { id: t.workspace_id, name: "Unknown", kind: "work" };
+    const rule = t.task_rules;
     return {
       id: t.id,
       title: t.title,
-      description: t.description ?? null,
+      description: t.description,
       due_at: t.due_at,
       completed_at: t.completed_at,
       workspace: { id: ws.id, name: ws.name, kind: ws.kind },
-      member_sort_key: sortKeyByTaskId[t.id] ?? 0,
-      assignee_count: assigneeCounts[t.id] ?? 1,
-      member_ids: memberIdsByTaskId[t.id] ?? [],
-      subtasks: subtasksByParentId[t.id] ?? [],
-      recurrence: recurrenceByTaskId[t.id] ?? null,
-      // The badge and the toggle's default state track `is_active`, not merely whether a rule
-      // row exists — a paused rule has a row (so `recurrence` is non-null) but must not look
-      // recurring on the card or show Repeats ON until the user re-enables it.
-      recurring: activeByTaskId[t.id] ?? false,
+      member_sort_key,
+      assignee_count: t.task_assignments.length,
+      member_ids: t.task_assignments.map((a) => a.member_id),
+      // Unordered, Postgres returns an updated row last, so ticking a subtask moved it.
+      subtasks: [...t.subtasks]
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+        .map(({ id, title, completed_at, description, due_at }) => ({
+          id, title, completed_at, description, due_at,
+        })),
+      // A paused rule still reaches the edit modal, so re-enabling it restores the schedule the
+      // user set. Only `is_active` decides the badge and the toggle.
+      recurrence: rule && {
+        frequency: rule.frequency,
+        intervalCount: rule.interval_count,
+        firstRunAt: toLocalInputValue(rule.next_run_at),
+        dueOffsetHours: rule.default_due_offset_hours,
+      },
+      recurring: rule?.is_active ?? false,
     };
   });
 

@@ -142,6 +142,8 @@ const SURFACES = [
     open: async (page: Page) => {
       await page.goto("/tasks");
       const title = "Today: take the bins out";
+      // isVisible() answers at once, so wait for the list to replace its loading skeleton first.
+      await expect(page.getByText(title).first()).toBeVisible();
       const direct = page.getByRole("button", { name: `Edit "${title}"` });
       if (await direct.isVisible()) await direct.click();
       else {
@@ -161,6 +163,8 @@ const SURFACES = [
     open: async (page: Page) => {
       await page.goto("/tasks");
       const title = "Overdue: pay the water bill";
+      // isVisible() answers at once, so wait for the list to replace its loading skeleton first.
+      await expect(page.getByText(title).first()).toBeVisible();
       const direct = page.getByRole("button", { name: `Delete "${title}"` });
       if (await direct.isVisible()) await direct.click();
       else {

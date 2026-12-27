@@ -12,19 +12,28 @@ type WorkspaceRow = {
 export default async function WorkspacesPage() {
   const supabase = await createClient();
 
-  // The directory is deliberately visible to every signed-in user — that is what workspaces_select
-  // (migration 007) allows, and it is how someone finds a workspace to join.
-  const { data: allWorkspaces } = await supabase
-    .from("workspaces")
-    .select("id, name, kind")
-    .order("name");
+  const {
+    data: { user },
+    error: userError,
+  } = await getUser();
 
-  // Member counts are the one thing RLS cannot provide here: workspace_members_select only exposes
-  // rows in workspaces you already belong to, so the count would read 0 for exactly the workspaces
-  // a user is trying to discover. This query is scoped to a single non-identifying column and is
-  // the only remaining service-role read on this page.
-  const admin = createAdminClient();
-  const { data: memberRows } = await admin.from("workspace_members").select("workspace_id");
+  if (userError) {
+    console.error("workspaces: reading the session failed", { error: userError.message });
+  }
+
+  const [{ data: allWorkspaces }, { data: memberRows }, { data: userMembers }] = await Promise.all([
+    // The directory is deliberately visible to every signed-in user — that is what
+    // workspaces_select (migration 007) allows, and it is how someone finds a workspace to join.
+    supabase.from("workspaces").select("id, name, kind").order("name"),
+    // Member counts are the one thing RLS cannot provide here: workspace_members_select only exposes
+    // rows in workspaces you already belong to, so the count would read 0 for exactly the workspaces
+    // a user is trying to discover. This query is scoped to a single non-identifying column and is
+    // the only remaining service-role read on this page.
+    createAdminClient().from("workspace_members").select("workspace_id"),
+    user
+      ? supabase.from("workspace_members").select("workspace_id").eq("auth_user_id", user.id)
+      : { data: [] },
+  ]);
 
   const memberCounts = new Map<string, number>();
   (memberRows ?? []).forEach((m) => {
@@ -38,19 +47,6 @@ export default async function WorkspacesPage() {
     kind: ws.kind,
     member_count: memberCounts.get(ws.id) ?? 0,
   }));
-
-  const {
-    data: { user },
-    error: userError,
-  } = await getUser();
-
-  if (userError) {
-    console.error("workspaces: supabase.auth.getUser failed", { error: userError.message });
-  }
-
-  const { data: userMembers } = user
-    ? await supabase.from("workspace_members").select("workspace_id").eq("auth_user_id", user.id)
-    : { data: [] };
 
   const joinedIds = new Set((userMembers ?? []).map((m) => m.workspace_id));
 

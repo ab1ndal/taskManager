@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import type { Tab20Slug } from "@/app/board/colors";
 import type { BoardColumn } from "@/app/board/group-columns";
 import { BoardColumnsEditor } from "./board-columns-editor";
@@ -11,7 +11,7 @@ export async function BoardTab() {
   const supabase = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await getUser();
 
   const { data: myMembers } = user
     ? await supabase.from("workspace_members").select("workspace_id").eq("auth_user_id", user.id)
@@ -27,17 +27,18 @@ export async function BoardTab() {
     );
   }
 
-  const { data: workspaces } = await supabase
-    .from("workspaces")
-    .select("id, name")
-    .in("id", workspaceIds)
-    .order("name", { ascending: true });
-
-  const { data: columnRows } = await supabase
-    .from("board_columns")
-    .select("id, workspace_id, name, color, position, is_done")
-    .in("workspace_id", workspaceIds)
-    .order("position", { ascending: true });
+  const [{ data: workspaces }, { data: columnRows }] = await Promise.all([
+    supabase
+      .from("workspaces")
+      .select("id, name")
+      .in("id", workspaceIds)
+      .order("name", { ascending: true }),
+    supabase
+      .from("board_columns")
+      .select("id, workspace_id, name, color, position, is_done")
+      .in("workspace_id", workspaceIds)
+      .order("position", { ascending: true }),
+  ]);
 
   const columnsByWorkspace = new Map<string, BoardColumn[]>();
   (columnRows ?? []).forEach((c) => {

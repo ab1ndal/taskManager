@@ -85,6 +85,10 @@ unsafe in server code: it reads local storage without revalidating and can be sp
 Migrating `getUser()` → `getClaims()` is a performance change, not a security fix — do not let it
 jump the queue ahead of actual security work.
 
+**Applied 2026-12-27:** `proxy.ts` and page rendering use `getClaims()`; `requireUser()` stays on
+`getUser()` so writes still notice a revoked session. Both projects sign with ES256, which is what
+makes verification local. The nav name comes from the token, so changing it needs `refreshSession()`.
+
 ## L7 — The repo had two disjoint histories
 
 Local `main` and `origin/main` shared no common ancestor — an orphan planning-only re-init from

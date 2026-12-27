@@ -33,6 +33,9 @@ export async function proxy(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
+          // `requestHeaders` was copied before the refresh. Without this the render downstream gets
+          // the old cookie and refreshes the already-rotated token a second time.
+          requestHeaders.set("cookie", request.headers.get("cookie") ?? "");
           supabaseResponse = NextResponse.next({ request: { headers: requestHeaders } });
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
@@ -42,13 +45,18 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  // Page loads are verified locally against the project's signing key; see getUser in
+  // lib/supabase/server.ts. Server actions ask the Auth server, so a revoked session is turned away
+  // here. Let through, it would fail in requireUser, which clears the cookies, and the root layout
+  // re-rendered in that same response would redirect to /login in an endless loop.
+  const isServerAction = request.headers.has("next-action");
+  const { signedIn, error } = isServerAction
+    ? await supabase.auth.getUser().then(({ data, error }) => ({ signedIn: Boolean(data.user), error }))
+    : await supabase.auth.getClaims().then(({ data, error }) => ({ signedIn: Boolean(data?.claims), error }));
 
   if (error) {
-    console.error("proxy: supabase.auth.getUser failed", {
+    console.error("proxy: reading the session failed", {
+      isServerAction,
       pathname: request.nextUrl.pathname,
       error: error.message,
     });
@@ -58,7 +66,7 @@ export async function proxy(request: NextRequest) {
   const isAuthRoute =
     pathname.startsWith("/login") || pathname.startsWith("/auth");
 
-  if (!user && !isAuthRoute) {
+  if (!signedIn && !isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
@@ -67,7 +75,7 @@ export async function proxy(request: NextRequest) {
   const isResetMode =
     request.nextUrl.searchParams.get("mode") === "reset";
 
-  if (user && pathname === "/login" && !isResetMode) {
+  if (signedIn && pathname === "/login" && !isResetMode) {
     const url = request.nextUrl.clone();
     url.pathname = "/tasks";
     return NextResponse.redirect(url);

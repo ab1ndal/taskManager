@@ -6,6 +6,35 @@ import { DONE_WINDOW_DAYS } from "./group-columns";
 
 type SearchParams = Promise<{ workspace?: string }>;
 
+type ModalWorkspace = {
+  id: string;
+  name: string;
+  kind: string;
+  members: { id: string; display_name: string }[];
+};
+
+// The Supabase client is untyped, so the shapes the selects below ask for are written out.
+type MemberRow = {
+  id: string;
+  workspace_id: string;
+  auth_user_id: string;
+  display_name: string;
+  workspaces: Omit<ModalWorkspace, "members">;
+};
+
+type AssignmentRow = {
+  member_sort_key: number;
+  tasks: {
+    id: string;
+    title: string;
+    due_at: string | null;
+    completed_at: string | null;
+    workspace_id: string;
+    board_column_id: string;
+    task_assignments: { member_id: string }[];
+  };
+};
+
 export default async function BoardPage({ searchParams }: { searchParams: SearchParams }) {
   const { workspace: workspaceFilter } = await searchParams;
 
@@ -16,19 +45,56 @@ export default async function BoardPage({ searchParams }: { searchParams: Search
   } = await getUser();
 
   if (userError) {
-    console.error("board: supabase.auth.getUser failed", { error: userError.message });
+    console.error("board: reading the session failed", { error: userError.message });
   }
 
-  // Every query below runs on the user-scoped client, so RLS is what decides what comes back. The
-  // id filters shape the result rather than guard it — same posture as /tasks.
-  const { data: myMembers } = user
-    ? await supabase
-        .from("workspace_members")
-        .select("id, workspace_id")
-        .eq("auth_user_id", user.id)
-    : { data: [] };
+  // Completed work older than the done window is fetched on demand by loadOlderDone, so the initial
+  // query stays bounded however long the history is.
+  //
+  // The rule's rationale is that an impure call "can produce unstable results that update
+  // unpredictably when the component happens to re-render." This is an async Server Component: it
+  // runs once per request and never re-renders, so that hazard cannot occur here — reading the
+  // clock per request is the intended behaviour, not a bug the rule is right to catch.
+  // eslint-disable-next-line react-hooks/purity -- see comment above; no re-render exists to make this unstable.
+  const doneCutoff = new Date(Date.now() - DONE_WINDOW_DAYS * 86_400_000).toISOString();
 
-  const allMyWorkspaceIds = (myMembers ?? []).map((m) => m.workspace_id as string);
+  // All three run on the user-scoped client, so RLS decides what comes back, and none depends on
+  // another, so the page costs one round trip. The workspace filter is applied to the results rather
+  // than sent, because `?workspace=` is unvalidated input until it matches a membership.
+  const [membersResult, columnsResult, assignmentsResult] = user
+    ? await Promise.all([
+        // Every member of every workspace, not just the caller or the filtered scope: the modals
+        // offer an assignee list and a workspace picker.
+        supabase
+          .from("workspace_members")
+          .select("id, workspace_id, auth_user_id, display_name, workspaces!inner(id, name, kind)"),
+        supabase
+          .from("board_columns")
+          .select("id, workspace_id, name, color, position, is_done")
+          .order("position", { ascending: true }),
+        supabase
+          .from("task_assignments")
+          .select(
+            `member_sort_key,
+             workspace_members!inner(auth_user_id),
+             tasks!inner(id, title, due_at, completed_at, workspace_id, board_column_id, task_assignments(member_id))`
+          )
+          .eq("workspace_members.auth_user_id", user.id)
+          .is("tasks.parent_task_id", null)
+          .or(`completed_at.is.null,completed_at.gte.${doneCutoff}`, { referencedTable: "tasks" }),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
+
+  // Unread, any of these rendered as an empty board.
+  if (membersResult.error) throw new Error("Could not load workspaces", { cause: membersResult.error });
+  if (columnsResult.error) throw new Error("Could not load board columns", { cause: columnsResult.error });
+  if (assignmentsResult.error) throw new Error("Could not load board tasks", { cause: assignmentsResult.error });
+
+  const allMembers = membersResult.data as unknown as MemberRow[];
+  const assignments = assignmentsResult.data as unknown as AssignmentRow[];
+
+  const myMembers = allMembers.filter((m) => m.auth_user_id === user?.id);
+  const allMyWorkspaceIds = myMembers.map((m) => m.workspace_id);
   const workspaceIds = workspaceFilter
     ? allMyWorkspaceIds.filter((id) => id === workspaceFilter)
     : allMyWorkspaceIds;
@@ -44,119 +110,42 @@ export default async function BoardPage({ searchParams }: { searchParams: Search
     );
   }
 
-  const memberIdByWorkspaceId: Record<string, string> = {};
-  (myMembers ?? []).forEach((m) => {
-    memberIdByWorkspaceId[m.workspace_id as string] = m.id as string;
-  });
-
-  // Every workspace the user belongs to, not just the filtered scope: the modals offer a
-  // workspace picker, so a task moved out of the current filter still has to resolve its name.
-  const { data: workspaceRows } = await supabase
-    .from("workspaces")
-    .select("id, name, kind")
-    .in("id", allMyWorkspaceIds);
-
-  // Every member of those workspaces, not just the caller's own rows: the create and edit modals
-  // offer an assignee list, and a task shared with someone else has to show that person by name.
-  // Scoped to `allMyWorkspaceIds` rather than the filtered `workspaceIds` so a card moved to
-  // another of the user's workspaces from the modal still finds its members.
-  const { data: allMemberRows } = await supabase
-    .from("workspace_members")
-    .select("id, workspace_id, display_name")
-    .in("workspace_id", allMyWorkspaceIds);
-
-  const workspaceById = new Map(
-    (workspaceRows ?? []).map((w) => [w.id as string, { name: w.name as string, kind: w.kind as string }])
-  );
-
-  const { data: columnRows } = await supabase
-    .from("board_columns")
-    .select("id, workspace_id, name, color, position, is_done")
-    .in("workspace_id", workspaceIds)
-    .order("position", { ascending: true });
-
-  const columns: BoardColumn[] = (columnRows ?? []).map((c) => ({
-    id: c.id as string,
-    workspaceId: c.workspace_id as string,
-    name: c.name as string,
-    color: c.color as Tab20Slug,
-    position: c.position as number,
-    isDone: c.is_done as boolean,
-  }));
-
-  // Visibility is assignment, and ordering is per user, so the caller's assignment rows come first.
-  const myMemberIds = (myMembers ?? []).map((m) => m.id as string);
-  const { data: myAssignments } = await supabase
-    .from("task_assignments")
-    .select("task_id, member_sort_key")
-    .in("member_id", myMemberIds);
-
-  const sortKeyByTaskId = new Map(
-    (myAssignments ?? []).map((a) => [a.task_id as string, a.member_sort_key as number])
-  );
-  const myTaskIds = [...sortKeyByTaskId.keys()];
-
-  // Completed work older than the done window is fetched on demand by loadOlderDone, so the initial
-  // query stays bounded however long the history is.
-  //
-  // The rule's rationale is that an impure call "can produce unstable results that update
-  // unpredictably when the component happens to re-render." This is an async Server Component: it
-  // runs once per request and never re-renders, so that hazard cannot occur here — reading the
-  // clock per request is the intended behaviour, not a bug the rule is right to catch.
-  // eslint-disable-next-line react-hooks/purity -- see comment above; no re-render exists to make this unstable.
-  const doneCutoff = new Date(Date.now() - DONE_WINDOW_DAYS * 86_400_000).toISOString();
-
-  const { data: taskRows } = myTaskIds.length
-    ? await supabase
-        .from("tasks")
-        .select("id, title, due_at, completed_at, workspace_id, board_column_id")
-        .in("id", myTaskIds)
-        .in("workspace_id", workspaceIds)
-        .is("parent_task_id", null)
-        .or(`completed_at.is.null,completed_at.gte.${doneCutoff}`)
-    : { data: [] };
-
-  const { data: allAssignments } = myTaskIds.length
-    ? await supabase.from("task_assignments").select("task_id, member_id").in("task_id", myTaskIds)
-    : { data: [] };
-
-  const assigneeCounts = new Map<string, number>();
-  (allAssignments ?? []).forEach((a) => {
-    const id = a.task_id as string;
-    assigneeCounts.set(id, (assigneeCounts.get(id) ?? 0) + 1);
-  });
-
-  const tasks: BoardTask[] = (taskRows ?? []).map((t) => {
-    const workspaceId = t.workspace_id as string;
-    const workspace = workspaceById.get(workspaceId);
-    return {
-      id: t.id as string,
-      title: t.title as string,
-      dueAt: (t.due_at as string | null) ?? null,
-      completedAt: (t.completed_at as string | null) ?? null,
-      workspaceId,
-      workspaceName: workspace?.name ?? "",
-      workspaceKind: workspace?.kind ?? "",
-      boardColumnId: t.board_column_id as string,
-      memberSortKey: sortKeyByTaskId.get(t.id as string) ?? 0,
-      assigneeCount: assigneeCounts.get(t.id as string) ?? 1,
-    };
-  });
+  const memberIdByWorkspaceId = Object.fromEntries(myMembers.map((m) => [m.workspace_id, m.id]));
+  const myMemberIds = myMembers.map((m) => m.id);
 
   // The shape both task modals expect: a workspace with the members a task can be assigned to.
-  const membersByWorkspaceId = new Map<string, { id: string; display_name: string }[]>();
-  (allMemberRows ?? []).forEach((m) => {
-    const list = membersByWorkspaceId.get(m.workspace_id as string) ?? [];
-    list.push({ id: m.id as string, display_name: m.display_name as string });
-    membersByWorkspaceId.set(m.workspace_id as string, list);
+  const workspaceById = new Map<string, ModalWorkspace>();
+  allMembers.forEach((m) => {
+    const workspace = workspaceById.get(m.workspace_id) ?? { ...m.workspaces, members: [] };
+    workspace.members.push({ id: m.id, display_name: m.display_name });
+    workspaceById.set(m.workspace_id, workspace);
   });
 
-  const modalWorkspaces = (workspaceRows ?? []).map((w) => ({
-    id: w.id as string,
-    name: w.name as string,
-    kind: w.kind as string,
-    members: membersByWorkspaceId.get(w.id as string) ?? [],
-  }));
+  const columns: BoardColumn[] = (columnsResult.data ?? [])
+    .filter((c) => workspaceIds.includes(c.workspace_id as string))
+    .map((c) => ({
+      id: c.id as string,
+      workspaceId: c.workspace_id as string,
+      name: c.name as string,
+      color: c.color as Tab20Slug,
+      position: c.position as number,
+      isDone: c.is_done as boolean,
+    }));
+
+  const tasks: BoardTask[] = assignments
+    .filter(({ tasks: t }) => workspaceIds.includes(t.workspace_id))
+    .map(({ member_sort_key, tasks: t }) => ({
+      id: t.id,
+      title: t.title,
+      dueAt: t.due_at,
+      completedAt: t.completed_at,
+      workspaceId: t.workspace_id,
+      workspaceName: workspaceById.get(t.workspace_id)?.name ?? "",
+      workspaceKind: workspaceById.get(t.workspace_id)?.kind ?? "",
+      boardColumnId: t.board_column_id,
+      memberSortKey: member_sort_key,
+      assigneeCount: t.task_assignments.length,
+    }));
 
   return (
     <main>
@@ -167,7 +156,7 @@ export default async function BoardPage({ searchParams }: { searchParams: Search
         memberIdByWorkspaceId={memberIdByWorkspaceId}
         workspaceIds={workspaceIds}
         showWorkspace={workspaceIds.length > 1}
-        workspaces={modalWorkspaces}
+        workspaces={[...workspaceById.values()]}
         currentMemberIds={myMemberIds}
       />
     </main>

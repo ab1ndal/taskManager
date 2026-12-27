@@ -30,10 +30,22 @@ function loadEnv() {
 loadEnv();
 
 /**
+ * Names one run so that several can share the dev project at once: each gets its own users,
+ * workspace, session file and output folder. Unset, a run uses the default names.
+ */
+export const E2E_RUN = process.env.E2E_RUN ?? "";
+if (!/^[a-z0-9]*$/.test(E2E_RUN)) {
+  throw new Error(`E2E_RUN must be lowercase letters and digits, got "${E2E_RUN}"`);
+}
+const runSuffix = E2E_RUN && `-${E2E_RUN}`;
+
+export const AUTH_FILE = `e2e/.auth/user${runSuffix}.json`;
+
+/**
  * Everything this harness creates carries this prefix, and teardown deletes by it. Nothing here
  * touches a row it did not create.
  */
-export const E2E_TAG = "e2e-phase65";
+export const E2E_TAG = `e2e-phase65${runSuffix}`;
 
 export const TEST_USER = {
   email: `${E2E_TAG}@example.com`,

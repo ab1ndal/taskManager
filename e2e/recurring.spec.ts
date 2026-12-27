@@ -68,12 +68,17 @@ test("completing a recurring task and running the generator brings it back", asy
   await page.reload();
   await expect(page.getByText(title)).toBeVisible();
 
-  // Complete it — it leaves the active list and its "Mark ... complete" control goes with it.
+  const { data: task } = await admin.from("tasks").select("id").eq("title", title).single();
+
+  // Complete it — it leaves the active list and its "Mark ... complete" control goes with it. The
+  // row leaves optimistically, so wait for the write too: run before it lands, the generator finds
+  // nothing to reactivate and the late write leaves the task completed.
+  const completed = serverAction(page, task!.id);
   await page.getByRole("button", { name: `Mark "${title}" complete` }).click();
   await expect(page.getByRole("button", { name: `Mark "${title}" complete` })).toBeHidden();
+  await completed;
 
   // Make the rule due, then run the generator deterministically rather than waiting on cron.
-  const { data: task } = await admin.from("tasks").select("id").eq("title", title).single();
   const { error: updateError } = await admin
     .from("task_rules")
     .update({ next_run_at: new Date(Date.now() - 60_000).toISOString() })
