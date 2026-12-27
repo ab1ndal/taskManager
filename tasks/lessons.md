@@ -617,3 +617,30 @@ not permitted`). It's the environment, not the app. Run e2e from the agent with 
   rejection is a plain `AbortError`. Check `signal.aborted` on your own signal. Also, a
   `DOMException` is not `instanceof Error` inside Jest's realm — check both, as the SDK does.
 - OpenAI's 401 message echoes part of the key. Log only the body's `error.type`/`error.code`.
+
+
+## L29 — Faster pages expose e2e specs that never waited
+
+**Learned:** 2026-12-27, server round trips.
+
+React holds a loading skeleton for 300 ms, so once a page loads faster than that its content is
+still hidden when `goto` returns. `isVisible()` answers at once and took "hidden" for "phone layout".
+
+**Rule:** wait for the content a person would read before calling `isVisible()` or reading a list.
+After an optimistic change, wait for the write's own response, not for the row to move.
+
+## L30 — A locally verified session can outlive the real one
+
+**Learned:** 2026-12-27.
+
+`getClaims` accepts a revoked session until its token expires. A server action let through on that
+basis fails in `requireUser`, which clears the cookies, and the layout re-rendered in the same
+response redirects to `/login` in an endless loop.
+
+**Rule:** the proxy asks the Auth server for requests with a `next-action` header; only page loads
+use the local check.
+
+## L31 — Test the real modal, not a stub
+
+**Learned:** 2026-12-27. The board tests replaced the edit modal with a stub, which hid that saving
+card B could store card A's fields.
