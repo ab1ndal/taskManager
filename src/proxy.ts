@@ -45,12 +45,18 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  // Verified locally against the project's signing key; see getUser in lib/supabase/server.ts.
-  const { data, error } = await supabase.auth.getClaims();
-  const signedIn = Boolean(data?.claims);
+  // Page loads are verified locally against the project's signing key; see getUser in
+  // lib/supabase/server.ts. Server actions ask the Auth server, so a revoked session is turned away
+  // here. Let through, it would fail in requireUser, which clears the cookies, and the root layout
+  // re-rendered in that same response would redirect to /login in an endless loop.
+  const isServerAction = request.headers.has("next-action");
+  const { signedIn, error } = isServerAction
+    ? await supabase.auth.getUser().then(({ data, error }) => ({ signedIn: Boolean(data.user), error }))
+    : await supabase.auth.getClaims().then(({ data, error }) => ({ signedIn: Boolean(data?.claims), error }));
 
   if (error) {
-    console.error("proxy: supabase.auth.getClaims failed", {
+    console.error("proxy: reading the session failed", {
+      isServerAction,
       pathname: request.nextUrl.pathname,
       error: error.message,
     });

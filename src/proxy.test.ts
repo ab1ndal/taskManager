@@ -9,12 +9,13 @@
 import { NextRequest } from "next/server";
 
 const getClaims = jest.fn();
+const getUser = jest.fn();
 let cookieAdapter: { setAll: (cookies: { name: string; value: string; options: object }[]) => void };
 
 jest.mock("@supabase/ssr", () => ({
   createServerClient: (_url: string, _key: string, options: { cookies: typeof cookieAdapter }) => {
     cookieAdapter = options.cookies;
-    return { auth: { getClaims } };
+    return { auth: { getClaims, getUser } };
   },
 }));
 
@@ -25,6 +26,7 @@ function request(path: string) {
 }
 
 beforeEach(() => {
+  jest.clearAllMocks();
   getClaims.mockResolvedValue({ data: null, error: null });
 });
 
@@ -55,6 +57,44 @@ describe("proxy", () => {
     const response = await proxy(request("/login"));
 
     expect(response.headers.get("location")).toBe("https://hearth.test/tasks");
+  });
+
+  it("does not call the Auth server for a page load", async () => {
+    getClaims.mockResolvedValue({ data: { claims: { sub: "u1" } }, error: null });
+
+    const response = await proxy(request("/tasks"));
+
+    expect(response.status).toBe(200);
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  // The token still verifies locally for up to an hour after the session is revoked.
+  it("turns away a server action whose session was revoked", async () => {
+    jest.spyOn(console, "error").mockImplementationOnce(() => {});
+    getClaims.mockResolvedValue({ data: { claims: { sub: "u1" } }, error: null });
+    getUser.mockResolvedValue({ data: { user: null }, error: new Error("session_not_found") });
+
+    const response = await proxy(
+      new NextRequest("https://hearth.test/tasks", {
+        method: "POST",
+        headers: { "next-action": "abc" },
+      })
+    );
+
+    expect(response.headers.get("location")).toBe("https://hearth.test/login");
+  });
+
+  it("lets a server action with a live session through", async () => {
+    getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+
+    const response = await proxy(
+      new NextRequest("https://hearth.test/tasks", {
+        method: "POST",
+        headers: { "next-action": "abc" },
+      })
+    );
+
+    expect(response.status).toBe(200);
   });
 
   // A stale cookie downstream makes the render refresh a token that has already been rotated.
