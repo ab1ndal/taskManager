@@ -230,6 +230,17 @@ dialog {
 }
 
 /*
+ * An icon beside text that wraps is a flex item, and an <svg> gives up width before the text does:
+ * a 16px icon came out 9px wide in board settings, the row menus and the task sidebar. Icon size is
+ * a token (components/icon.tsx), so no lucide icon ever shrinks. In `base` so a utility still wins.
+ */
+@layer base {
+  .lucide {
+    flex-shrink: 0;
+  }
+}
+
+/*
  * Mobile Safari zooms the whole viewport when a focused text field renders below 16px, and does not
  * zoom back out afterwards — the page is left scaled and horizontally scrollable. The app's control
  * type is 14px, which is right on a desktop and a trap on a phone, so the floor is raised where the

@@ -141,9 +141,10 @@ export function LoginCard() {
   }
 
   return (
-    // No nav renders for a signed-out user, so this subtracts only the page's own `p-6` gutters —
-    // using --nav-height here left the card sitting visibly above centre.
-    <div className="flex min-h-[calc(100dvh-3rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] items-center justify-center relative overflow-hidden">
+    // No nav renders for a signed-out user, so this subtracts only the page's own gutters: `p-6`'s
+    // bottom, since `.safe-top` replaces its top with the notch inset. Using --nav-height here left
+    // the card sitting visibly above centre.
+    <div className="flex min-h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] items-center justify-center">
       {/* Pastel blobs */}
       <div
         aria-hidden="true"

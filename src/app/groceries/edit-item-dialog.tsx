@@ -29,7 +29,7 @@ export function EditItemDialog({ item, onClose, shopping = false }: { item: Groc
   const lotId = shopping ? null : item.lotId;
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const control = "block w-full min-w-0 h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base";
+  const control = "mt-1.5 block w-full min-w-0 h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base";
 
   return (
     <Dialog open onClose={onClose} dismissible={!pending} ariaLabelledBy={titleId} initialFocusSelector="input">

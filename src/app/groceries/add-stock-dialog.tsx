@@ -45,7 +45,7 @@ export function AddStockDialog({ workspaceId, name, category: knownCategory, onC
   }, [localCategory, name, workspaceId]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const control = "block w-full min-w-0 h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base";
+  const control = "mt-1.5 block w-full min-w-0 h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base";
 
   function save() {
     if (pending) return;
