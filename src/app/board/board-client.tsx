@@ -7,6 +7,7 @@ import { Plus } from "lucide-react";
 import { computeNeighborKeys } from "@/app/tasks/reorder-helpers";
 import { EditTaskModal } from "@/app/tasks/edit-task-modal";
 import { NewTaskModal } from "@/app/tasks/new-task-modal";
+import { GENERIC_ERROR, type ActionResult } from "@/app/tasks/action-result";
 import type { RawTask } from "@/app/tasks/bucket-tasks";
 import type { Workspace } from "@/app/tasks/task-fields";
 import { ICON_SECONDARY, ICON_STROKE } from "@/components/icon";
@@ -23,6 +24,19 @@ import {
   type MergedColumn,
 } from "./group-columns";
 import { loadOlderDone, loadTaskForEdit, moveTaskToColumn } from "./move-actions";
+
+/**
+ * An action's own failures come back as `{ ok: false }`, but a dropped connection rejects instead.
+ * Folding the two together means each caller below leaves its waiting state either way.
+ */
+async function settle<T extends object>(call: Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  try {
+    return await call;
+  } catch (error) {
+    console.error("board action call rejected", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+}
 
 /**
  * Applies a drop.
@@ -126,7 +140,9 @@ export function buildBoardDragEndHandler({
         : [...prev, moved]
     );
 
-    const res = await moveTaskToColumn({ taskId: draggableId, columnId, memberId, prevKey, nextKey });
+    const res = await settle(
+      moveTaskToColumn({ taskId: draggableId, columnId, memberId, prevKey, nextKey })
+    );
 
     if (!res.ok) {
       // Roll back this card only, and all three fields the optimistic update touched. Replacing
@@ -241,7 +257,7 @@ export function BoardClient({
    */
   async function openTask(taskId: string) {
     setDialog({ kind: "loading", taskId });
-    const res = await loadTaskForEdit(taskId);
+    const res = await settle(loadTaskForEdit(taskId));
     const next: BoardDialog = res.ok ? { kind: "editing", task: res.task } : NO_DIALOG;
     setDialog((prev) => (prev.kind === "loading" && prev.taskId === taskId ? next : prev));
 
@@ -266,13 +282,15 @@ export function BoardClient({
     }, null);
 
     setLoadingOlder(true);
-    const res = await loadOlderDone({
-      workspaceIds,
-      before:
-        oldest?.completedAt ??
-        new Date(Date.now() - DONE_WINDOW_DAYS * 86_400_000).toISOString(),
-      beforeId: oldest?.id,
-    });
+    const res = await settle(
+      loadOlderDone({
+        workspaceIds,
+        before:
+          oldest?.completedAt ??
+          new Date(Date.now() - DONE_WINDOW_DAYS * 86_400_000).toISOString(),
+        beforeId: oldest?.id,
+      })
+    );
     setLoadingOlder(false);
 
     if (!res.ok) {

@@ -30,6 +30,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type { DragDropContextProps, DropResult, ResponderProvided } from "@hello-pangea/dnd";
 
 import { deleteTask } from "@/app/tasks/actions";
+import { toast } from "@/components/toaster";
 import { BoardClient } from "./board-client";
 import type { BoardColumn, BoardTask } from "./group-columns";
 import { loadOlderDone, moveTaskToColumn } from "./move-actions";
@@ -136,6 +137,16 @@ it("puts the card back where it was when the server refuses the drop", async () 
   expect(moveTaskToColumn).toHaveBeenCalled();
   expect(titlesIn("Not Started")).toEqual([]);
   expect(titlesIn("Completed")).toEqual(["Old job", "Oldest job"]);
+});
+
+it("puts the card back when the drop never reaches the server", async () => {
+  jest.mocked(moveTaskToColumn).mockRejectedValue(new Error("Failed to fetch"));
+  await renderExpanded();
+
+  await act(() => drop(dragOldJobOut));
+
+  expect(titlesIn("Completed")).toEqual(["Old job", "Oldest job"]);
+  expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
 });
 
 it("removes the card once it has been deleted", async () => {

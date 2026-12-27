@@ -25,9 +25,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 
 import type { RawTask } from "@/app/tasks/bucket-tasks";
 import { updateTask } from "@/app/tasks/actions";
+import { toast } from "@/components/toaster";
 import { BoardClient } from "./board-client";
 import type { BoardColumn, BoardTask } from "./group-columns";
-import { loadTaskForEdit, moveTaskToColumn } from "./move-actions";
+import { loadOlderDone, loadTaskForEdit, moveTaskToColumn } from "./move-actions";
 
 const WS = "a0000000-0000-4000-8000-000000000001";
 const ALI = "b0000000-0000-4000-8000-000000000001";
@@ -162,4 +163,24 @@ it("leaves the next card's Move dialog open when an earlier, dismissed move fini
   await act(async () => finish({ ok: true }));
 
   expect(within(screen.getByRole("dialog", { name: "Move task" })).getByText("Buy paint")).toBeInTheDocument();
+});
+
+describe("when the connection drops", () => {
+  it("stops waiting for a card and says so", async () => {
+    jest.mocked(loadTaskForEdit).mockRejectedValue(new Error("Failed to fetch"));
+
+    press("Call the plumber");
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.any(String), "error"));
+    expect(screen.getByRole("heading", { name: "Call the plumber" }).closest(".opacity-60")).toBeNull();
+  });
+
+  it("lets Show older be tried again", async () => {
+    jest.mocked(loadOlderDone).mockRejectedValue(new Error("Failed to fetch"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Show older" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.any(String), "error"));
+    expect(screen.getByRole("button", { name: "Show older" })).toHaveAttribute("aria-disabled", "false");
+  });
 });
