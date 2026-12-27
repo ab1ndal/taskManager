@@ -15,12 +15,12 @@ and Vercel runtime errors. After a merge, the next PR needs its conflicts and te
 | PR | Branch | State when written |
 | --- | --- | --- |
 | #15 server round trips | `perf/server-round-trips` | merged, in production, no runtime errors |
-| #16 text typed before hydration | `fix/typed-before-hydration` | open, being verified |
-| #17 implicit state machines | `fix/implicit-state-machines` | open, being verified |
+| #16 text typed before hydration | `fix/typed-before-hydration` | verified, merged |
+| #17 implicit state machines | `fix/implicit-state-machines` | verified, merged |
 | #18 about 100 KB less JS | `perf/less-javascript` | open, being verified (two new public routes) |
 | #19 small visual defects | `fix/small-ui-defects` | merged, in production, no runtime errors |
-| none yet: instant grocery taps | `perf/grocery-optimistic-taps` | agent running its last e2e |
-| #20 instant tabs | `perf/instant-tabs` | open; merge after grocery taps, rebase (conflict in `groceries-client.tsx`: keep `items: serverItems` and `today`, drop `view`, keep both new `const` lines), then verify the two together |
+| #21 instant grocery taps | `perf/grocery-optimistic-taps` | open, being verified at 51be93a in `verify-e` |
+| #20 instant tabs | `perf/instant-tabs` | rebased locally on #21 as 62ee9eb, checks pass, not pushed yet; same verifier checks it after #21. Merge after #21 |
 
 Worktrees are in `.worktrees/<track>`; `verify-b`, `verify-c`, `verify-d` belong to verifiers of
 #16, #17, #18. Remove them all with `git worktree remove` once everything is merged. Shared rules
@@ -42,6 +42,10 @@ and `e2e.sh` (three parallel slots, each with its own seeded user) are in `.supe
 - The local OpenAI key is out of credit (429), so category suggestions fail in dev. Check production.
 - From reading only: `/tasks` drag does not handle a dropped connection; switching Stock/List with
   dictation open changes where parsed rows go; a move that fails after its dialog closes is silent.
+- Dropped connection, mostly older than this work: card menu Complete (`board-card.tsx:80`) and
+  creating a task on /tasks (`new-task-modal.tsx:192`) show the error page; saving an edit on the
+  board shows no error (`edit-task-modal.tsx:412`).
+- Three quick Escapes in Chromium close the edit window mid-save (`dialog.tsx:61`).
 - Firefox e2e has not been run; it cannot launch from the agent sandbox.
 
 ## Pantry search + single stock row (merged to `main` 2026-10-01)
