@@ -151,17 +151,21 @@ export function buildBoardDragEndHandler({
 }
 
 /**
- * What an opened card is doing. One value rather than a loading id beside an open task, because the
- * two were free to disagree: pressing a second card before the first had loaded left the first
- * card's modal on screen with the second card's load still to land in it.
+ * The one dialog the board is showing or about to show. A single value, because as separate flags
+ * they were free to disagree: pressing a second card before the first had loaded left the first
+ * card's modal on screen with the second card's load still to land in it, and a card that finished
+ * loading late opened on top of whatever the user had moved on to.
  */
-type OpenCard =
-  | { phase: "closed" }
+type BoardDialog =
+  | { kind: "none" }
   /** The full row is on its way. Held so a slow fetch cannot leave the press with no feedback. */
-  | { phase: "loading"; taskId: string }
-  | { phase: "open"; task: RawTask };
+  | { kind: "loading"; taskId: string }
+  | { kind: "editing"; task: RawTask }
+  /** The column "Add task" was pressed in, so the new task lands there rather than leftmost. */
+  | { kind: "adding"; columnId: string; workspaceId: string }
+  | { kind: "moving"; task: BoardTask };
 
-const CLOSED: OpenCard = { phase: "closed" };
+const NO_DIALOG: BoardDialog = { kind: "none" };
 
 export function BoardClient({
   columns,
@@ -187,7 +191,6 @@ export function BoardClient({
    * card is in both lists, `localTasks` is the newer word on it.
    */
   const [olderDone, setOlderDone] = useState<BoardTask[]>([]);
-  const [movingTask, setMovingTask] = useState<BoardTask | null>(null);
 
   // Server data is the source of truth: moveTaskToColumn revalidates "/board", so a completed drop
   // arrives here as fresh `tasks` props, not just a resolved promise. Without this, the optimistic
@@ -205,10 +208,9 @@ export function BoardClient({
     setOlderDone((prev) => prev.filter((t) => !freshIds.has(t.id)));
   }
 
-  const [openCard, setOpenCard] = useState<OpenCard>(CLOSED);
-
-  /** The column "Add task" was pressed in, so the new task lands there rather than leftmost. */
-  const [addingIn, setAddingIn] = useState<{ columnId: string; workspaceId: string } | null>(null);
+  const [dialog, setDialog] = useState<BoardDialog>(NO_DIALOG);
+  /** Closes this dialog only: a save that outlives a dismissed one must not close its successor. */
+  const closeDialog = () => setDialog((prev) => (prev === dialog ? NO_DIALOG : prev));
 
   const [doneExpanded, setDoneExpanded] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -238,10 +240,10 @@ export function BoardClient({
    * The last press wins: a reply only lands while the board is still waiting for that same card.
    */
   async function openTask(taskId: string) {
-    setOpenCard({ phase: "loading", taskId });
+    setDialog({ kind: "loading", taskId });
     const res = await loadTaskForEdit(taskId);
-    const next: OpenCard = res.ok ? { phase: "open", task: res.task } : CLOSED;
-    setOpenCard((prev) => (prev.phase === "loading" && prev.taskId === taskId ? next : prev));
+    const next: BoardDialog = res.ok ? { kind: "editing", task: res.task } : NO_DIALOG;
+    setDialog((prev) => (prev.kind === "loading" && prev.taskId === taskId ? next : prev));
 
     if (!res.ok) toast(res.error ?? "Could not open that task", "error");
   }
@@ -371,12 +373,12 @@ export function BoardClient({
                             ref={dragProvided.innerRef}
                             {...dragProvided.draggableProps}
                             className={`rounded-md ${
-                              openCard.phase === "loading" && openCard.taskId === task.id ? "opacity-60" : ""
+                              dialog.kind === "loading" && dialog.taskId === task.id ? "opacity-60" : ""
                             }`}
                           >
                             <BoardCard
                               task={task}
-                              onMove={() => setMovingTask(task)}
+                              onMove={() => setDialog({ kind: "moving", task })}
                               showWorkspace={showWorkspace}
                               isDragging={dragSnapshot.isDragging}
                               dragHandleProps={dragProvided.dragHandleProps ?? undefined}
@@ -417,7 +419,7 @@ export function BoardClient({
                 return (
                   <button
                     type="button"
-                    onClick={() => setAddingIn({ columnId, workspaceId })}
+                    onClick={() => setDialog({ kind: "adding", columnId, workspaceId })}
                     aria-label={`Add a task to ${column.name}`}
                     className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-b-lg border-t border-(--color-border) px-3 text-sm font-medium text-(--color-text-secondary) transition-colors hover:bg-(--color-accent-subtle) hover:text-(--color-accent-text)"
                   >
@@ -468,33 +470,33 @@ export function BoardClient({
         Both modals are the list view's, unchanged. The board contributes the column context and
         nothing else — a second editor for the same task would be two places to fix every bug.
       */}
-      {addingIn && (
+      {dialog.kind === "adding" && (
         <NewTaskModal
           open
-          onClose={() => setAddingIn(null)}
+          onClose={closeDialog}
           workspaces={workspaces}
           currentMemberIds={currentMemberIds}
-          initialWorkspaceId={addingIn.workspaceId}
-          boardColumnId={addingIn.columnId}
+          initialWorkspaceId={dialog.workspaceId}
+          boardColumnId={dialog.columnId}
         />
       )}
 
-      {movingTask && (
+      {dialog.kind === "moving" && (
         <MoveTaskDialog
-          task={movingTask}
-          columns={columns.filter((column) => column.workspaceId === movingTask.workspaceId)}
-          memberId={memberIdByWorkspaceId[movingTask.workspaceId]}
-          onClose={() => setMovingTask(null)}
+          task={dialog.task}
+          columns={columns.filter((column) => column.workspaceId === dialog.task.workspaceId)}
+          memberId={memberIdByWorkspaceId[dialog.task.workspaceId]}
+          onClose={closeDialog}
         />
       )}
 
-      {openCard.phase === "open" && (
+      {dialog.kind === "editing" && (
         <EditTaskModal
           open
-          task={openCard.task}
+          task={dialog.task}
           workspaces={workspaces}
           memberIdByWorkspaceId={memberIdByWorkspaceId}
-          onClose={() => setOpenCard(CLOSED)}
+          onClose={closeDialog}
         />
       )}
     </DragDropContext>

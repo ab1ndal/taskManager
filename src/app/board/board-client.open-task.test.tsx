@@ -21,23 +21,25 @@ jest.mock("@/app/tasks/actions", () => ({
 jest.mock("@/app/tasks/recurring-actions", () => ({ setTaskRecurrence: jest.fn() }));
 jest.mock("@/components/toaster", () => ({ toast: jest.fn() }));
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import type { RawTask } from "@/app/tasks/bucket-tasks";
 import { updateTask } from "@/app/tasks/actions";
 import { BoardClient } from "./board-client";
 import type { BoardColumn, BoardTask } from "./group-columns";
-import { loadTaskForEdit } from "./move-actions";
+import { loadTaskForEdit, moveTaskToColumn } from "./move-actions";
 
 const WS = "a0000000-0000-4000-8000-000000000001";
 const ALI = "b0000000-0000-4000-8000-000000000001";
 const SAM = "b0000000-0000-4000-8000-000000000002";
 const COL = "e0000000-0000-4000-8000-00000000000a";
+const COL_DONE = "e0000000-0000-4000-8000-00000000000c";
 const A = "c0000000-0000-4000-8000-000000000001";
 const B = "c0000000-0000-4000-8000-000000000002";
 
 const columns: BoardColumn[] = [
   { id: COL, workspaceId: WS, name: "Not Started", color: "tab20-grey", position: 1000, isDone: false },
+  { id: COL_DONE, workspaceId: WS, name: "Completed", color: "tab20-green", position: 2000, isDone: true },
 ];
 
 function card(id: string, title: string): BoardTask {
@@ -132,4 +134,32 @@ it("keeps the second card's modal when the first card's slower load arrives afte
 
   await waitFor(() => expect(updateTask).toHaveBeenCalled());
   expect(updateTask).toHaveBeenCalledWith(expect.objectContaining({ taskId: B, title: "Buy paint" }));
+});
+
+it("does not open a card over a dialog the user moved on to while it loaded", async () => {
+  press("Call the plumber");
+  fireEvent.click(screen.getByRole("button", { name: "Add a task to Not Started" }));
+  await arrive(0, taskA);
+
+  expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  expect(screen.getByRole("dialog", { name: "New task" })).toBeInTheDocument();
+});
+
+it("leaves the next card's Move dialog open when an earlier, dismissed move finishes", async () => {
+  let finish: (result: { ok: true }) => void = () => {};
+  jest.mocked(moveTaskToColumn).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  const openMove = (title: string) => {
+    fireEvent.click(screen.getByRole("button", { name: `More actions for "${title}"` }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to column…" }));
+  };
+
+  openMove("Call the plumber");
+  fireEvent.change(screen.getByLabelText("Move to column"), { target: { value: COL_DONE } });
+  fireEvent.click(screen.getByRole("button", { name: "Move task" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  openMove("Buy paint");
+  await act(async () => finish({ ok: true }));
+
+  expect(within(screen.getByRole("dialog", { name: "Move task" })).getByText("Buy paint")).toBeInTheDocument();
 });
