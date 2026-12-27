@@ -118,12 +118,12 @@ export function buildBoardDragEndHandler({
         ? null
         : dragged.completedAt;
 
+    // A card loaded by "Show older" is not in localTasks yet; its first move is what puts it there.
+    const moved = { ...dragged, boardColumnId: columnId, memberSortKey: optimisticKey, completedAt };
     setLocalTasks((prev) =>
-      prev.map((t) =>
-        t.id === draggableId
-          ? { ...t, boardColumnId: columnId, memberSortKey: optimisticKey, completedAt }
-          : t
-      )
+      prev.some((t) => t.id === draggableId)
+        ? prev.map((t) => (t.id === draggableId ? moved : t))
+        : [...prev, moved]
     );
 
     const res = await moveTaskToColumn({ taskId: draggableId, columnId, memberId, prevKey, nextKey });
@@ -182,6 +182,11 @@ export function BoardClient({
   currentMemberIds: string[];
 }) {
   const [localTasks, setLocalTasks] = useState(tasks);
+  /**
+   * Older completed tasks the user asked for. Client state: a fresh visit starts collapsed. Where a
+   * card is in both lists, `localTasks` is the newer word on it.
+   */
+  const [olderDone, setOlderDone] = useState<BoardTask[]>([]);
   const [movingTask, setMovingTask] = useState<BoardTask | null>(null);
 
   // Server data is the source of truth: moveTaskToColumn revalidates "/board", so a completed drop
@@ -189,14 +194,15 @@ export function BoardClient({
   // overlay above is permanent — the board would never pick up a server-side correction or a change
   // made from another tab. Adjusting during render rather than in an effect avoids the extra pass
   // that renders stale rows first (react-hooks/set-state-in-effect) — mirrors tasks-page-client.tsx.
-  // Only localTasks is reset here, not olderDone/doneExpanded/moreOlder: the initial fetch is
-  // bounded to the done window and loadOlderDone only ever returns rows strictly older than its
-  // cursor, so the two populations are disjoint by construction — there is no stale "older" state
-  // for a fresh `tasks` prop to invalidate.
+  // The older done cards are kept, because the server's list never covers them — except any it now
+  // does include. That one was reopened, so its finished copy is out of date for good: left in
+  // place it would show in two columns, and return as a ghost once the reopened task went away.
   const [syncedFrom, setSyncedFrom] = useState(tasks);
   if (syncedFrom !== tasks) {
     setSyncedFrom(tasks);
     setLocalTasks(tasks);
+    const freshIds = new Set(tasks.map((t) => t.id));
+    setOlderDone((prev) => prev.filter((t) => !freshIds.has(t.id)));
   }
 
   const [openCard, setOpenCard] = useState<OpenCard>(CLOSED);
@@ -204,20 +210,16 @@ export function BoardClient({
   /** The column "Add task" was pressed in, so the new task lands there rather than leftmost. */
   const [addingIn, setAddingIn] = useState<{ columnId: string; workspaceId: string } | null>(null);
 
-  /** Older completed tasks the user asked for. Client state: a fresh visit starts collapsed. */
-  const [olderDone, setOlderDone] = useState<BoardTask[]>([]);
   const [doneExpanded, setDoneExpanded] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [moreOlder, setMoreOlder] = useState(true);
 
   const merged = useMemo(() => mergeColumns(columns), [columns]);
   const groupedByKey = useMemo(() => {
-    const grouped = groupTasks(merged, localTasks);
-    const terminal = merged.find((c) => c.isDone);
-    if (terminal && doneExpanded) {
-      grouped[terminal.key] = [...grouped[terminal.key], ...olderDone];
-    }
-    return grouped;
+    const localIds = new Set(localTasks.map((t) => t.id));
+    const all = [...localTasks, ...olderDone.filter((t) => !localIds.has(t.id))];
+    // Expanding the column is asking for the history the window hides.
+    return groupTasks(merged, all, new Date(), doneExpanded ? Infinity : DONE_WINDOW_DAYS);
   }, [merged, localTasks, doneExpanded, olderDone]);
 
   const onDragEnd = buildBoardDragEndHandler({
@@ -378,6 +380,9 @@ export function BoardClient({
                               showWorkspace={showWorkspace}
                               isDragging={dragSnapshot.isDragging}
                               dragHandleProps={dragProvided.dragHandleProps ?? undefined}
+                              onDeleted={() =>
+                                setOlderDone((prev) => prev.filter((t) => t.id !== task.id))
+                              }
                               onOpen={task.completedAt ? undefined : () => void openTask(task.id)}
                             />
                           </div>

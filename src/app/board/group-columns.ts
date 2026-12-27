@@ -97,7 +97,8 @@ export function resolveDropTarget(column: MergedColumn, workspaceId: string): st
 export function groupTasks(
   merged: MergedColumn[],
   tasks: BoardTask[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  doneWindowDays: number = DONE_WINDOW_DAYS
 ): Record<string, BoardTask[]> {
   const grouped: Record<string, BoardTask[]> = {};
   merged.forEach((column) => (grouped[column.key] = []));
@@ -108,7 +109,7 @@ export function groupTasks(
   );
 
   const terminal = merged.find((column) => column.isDone);
-  const windowStart = now.getTime() - DONE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const windowStart = now.getTime() - doneWindowDays * 24 * 60 * 60 * 1000;
 
   for (const task of tasks) {
     if (task.completedAt) {

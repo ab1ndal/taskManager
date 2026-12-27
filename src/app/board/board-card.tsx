@@ -40,6 +40,7 @@ export function BoardCard({
   showWorkspace,
   onOpen,
   onMove,
+  onDeleted,
   isDragging = false,
   dragHandleProps,
   now = new Date(),
@@ -47,6 +48,8 @@ export function BoardCard({
   task: BoardTask;
   showWorkspace: boolean;
   onMove?: () => void;
+  /** For a board holding this card outside the server's list, which no refresh would remove. */
+  onDeleted?: () => void;
   /** Absent on a completed card, which has nothing to edit until it is reopened. */
   onOpen?: () => void;
   /** Drives the lift. Comes from the Draggable's snapshot, not from local state. */
@@ -68,10 +71,15 @@ export function BoardCard({
   const pillLabel = task.completedAt ? "Completed" : (label ?? "No due date");
   const pillVariant = task.completedAt ? null : (variant ?? "green");
 
-  function runAction(action: () => Promise<{ ok: boolean; error?: string }>, fallback: string) {
+  function runAction(
+    action: () => Promise<{ ok: boolean; error?: string }>,
+    fallback: string,
+    onSuccess?: () => void
+  ) {
     startTransition(async () => {
       const result = await action();
-      if (!result.ok) toast(result.error ?? fallback, "error");
+      if (result.ok) onSuccess?.();
+      else toast(result.error ?? fallback, "error");
     });
   }
 
@@ -206,7 +214,7 @@ export function BoardCard({
         onCancel={() => setDeleteConfirmOpen(false)}
         onConfirm={() => {
           setDeleteConfirmOpen(false);
-          runAction(() => deleteTask(task.id), "Failed to delete task");
+          runAction(() => deleteTask(task.id), "Failed to delete task", onDeleted);
         }}
       />
     </article>
