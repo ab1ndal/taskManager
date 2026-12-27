@@ -150,6 +150,30 @@ describe("EditTaskModal", () => {
     expect(mock).not.toHaveBeenCalled();
   });
 
+  it("never saves one task's fields under another task's id when it is pointed at a new task", async () => {
+    jest.mocked(updateTask).mockResolvedValue({ ok: true });
+    const next: RawTask = {
+      ...mockTask,
+      id: "c0000000-0000-4000-8000-000000000002",
+      title: "Buy paint",
+      description: "Two litres",
+      due_at: null,
+    };
+    const props = { open: true, workspaces: [mockWs], memberIdByWorkspaceId, onClose: () => {} };
+    const { rerender } = render(<EditTaskModal {...props} task={mockTask} />);
+    rerender(<EditTaskModal {...props} task={next} />);
+
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+
+    await waitFor(() =>
+      expect(updateTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          taskId: next.id, title: "Buy paint", description: "Two litres", dueAt: undefined,
+        })
+      )
+    );
+  });
+
   it("does not render when open is false", () => {
     render(
       <EditTaskModal open={false} task={mockTask} workspaces={[mockWs]} memberIdByWorkspaceId={memberIdByWorkspaceId} onClose={() => {}} />

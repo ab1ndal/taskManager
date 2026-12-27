@@ -150,6 +150,19 @@ export function buildBoardDragEndHandler({
   };
 }
 
+/**
+ * What an opened card is doing. One value rather than a loading id beside an open task, because the
+ * two were free to disagree: pressing a second card before the first had loaded left the first
+ * card's modal on screen with the second card's load still to land in it.
+ */
+type OpenCard =
+  | { phase: "closed" }
+  /** The full row is on its way. Held so a slow fetch cannot leave the press with no feedback. */
+  | { phase: "loading"; taskId: string }
+  | { phase: "open"; task: RawTask };
+
+const CLOSED: OpenCard = { phase: "closed" };
+
 export function BoardClient({
   columns,
   tasks,
@@ -186,12 +199,7 @@ export function BoardClient({
     setLocalTasks(tasks);
   }
 
-  /**
-   * The task behind an opened card. `null` while nothing is open; the id alone while its full row
-   * is still loading, so a slow fetch cannot leave the press with no feedback at all.
-   */
-  const [editingTask, setEditingTask] = useState<RawTask | null>(null);
-  const [openingTaskId, setOpeningTaskId] = useState<string | null>(null);
+  const [openCard, setOpenCard] = useState<OpenCard>(CLOSED);
 
   /** The column "Add task" was pressed in, so the new task lands there rather than leftmost. */
   const [addingIn, setAddingIn] = useState<{ columnId: string; workspaceId: string } | null>(null);
@@ -224,17 +232,16 @@ export function BoardClient({
    * Opens a card. The board's own query carries four fields per task; the edit modal needs
    * description, members, subtasks and recurrence, so the rest is fetched here rather than joined
    * into every render of the board.
+   *
+   * The last press wins: a reply only lands while the board is still waiting for that same card.
    */
   async function openTask(taskId: string) {
-    setOpeningTaskId(taskId);
+    setOpenCard({ phase: "loading", taskId });
     const res = await loadTaskForEdit(taskId);
-    setOpeningTaskId(null);
+    const next: OpenCard = res.ok ? { phase: "open", task: res.task } : CLOSED;
+    setOpenCard((prev) => (prev.phase === "loading" && prev.taskId === taskId ? next : prev));
 
-    if (!res.ok) {
-      toast(res.error ?? "Could not open that task", "error");
-      return;
-    }
-    setEditingTask(res.task);
+    if (!res.ok) toast(res.error ?? "Could not open that task", "error");
   }
 
   async function showOlder() {
@@ -361,7 +368,9 @@ export function BoardClient({
                           <div
                             ref={dragProvided.innerRef}
                             {...dragProvided.draggableProps}
-                            className={`rounded-md ${openingTaskId === task.id ? "opacity-60" : ""}`}
+                            className={`rounded-md ${
+                              openCard.phase === "loading" && openCard.taskId === task.id ? "opacity-60" : ""
+                            }`}
                           >
                             <BoardCard
                               task={task}
@@ -474,13 +483,13 @@ export function BoardClient({
         />
       )}
 
-      {editingTask && (
+      {openCard.phase === "open" && (
         <EditTaskModal
           open
-          task={editingTask}
+          task={openCard.task}
           workspaces={workspaces}
           memberIdByWorkspaceId={memberIdByWorkspaceId}
-          onClose={() => setEditingTask(null)}
+          onClose={() => setOpenCard(CLOSED)}
         />
       )}
     </DragDropContext>
