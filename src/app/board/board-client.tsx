@@ -7,6 +7,7 @@ import { Plus } from "lucide-react";
 import { computeNeighborKeys } from "@/app/tasks/reorder-helpers";
 import { EditTaskModal } from "@/app/tasks/edit-task-modal";
 import { NewTaskModal } from "@/app/tasks/new-task-modal";
+import { GENERIC_ERROR, type ActionResult } from "@/app/tasks/action-result";
 import type { RawTask } from "@/app/tasks/bucket-tasks";
 import type { Workspace } from "@/app/tasks/task-fields";
 import { ICON_SECONDARY, ICON_STROKE } from "@/components/icon";
@@ -23,6 +24,19 @@ import {
   type MergedColumn,
 } from "./group-columns";
 import { loadOlderDone, loadTaskForEdit, moveTaskToColumn } from "./move-actions";
+
+/**
+ * An action's own failures come back as `{ ok: false }`, but a dropped connection rejects instead.
+ * Folding the two together means each caller below leaves its waiting state either way.
+ */
+async function settle<T extends object>(call: Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  try {
+    return await call;
+  } catch (error) {
+    console.error("board action call rejected", error);
+    return { ok: false, error: GENERIC_ERROR };
+  }
+}
 
 /**
  * Applies a drop.
@@ -118,15 +132,17 @@ export function buildBoardDragEndHandler({
         ? null
         : dragged.completedAt;
 
+    // A card loaded by "Show older" is not in localTasks yet; its first move is what puts it there.
+    const moved = { ...dragged, boardColumnId: columnId, memberSortKey: optimisticKey, completedAt };
     setLocalTasks((prev) =>
-      prev.map((t) =>
-        t.id === draggableId
-          ? { ...t, boardColumnId: columnId, memberSortKey: optimisticKey, completedAt }
-          : t
-      )
+      prev.some((t) => t.id === draggableId)
+        ? prev.map((t) => (t.id === draggableId ? moved : t))
+        : [...prev, moved]
     );
 
-    const res = await moveTaskToColumn({ taskId: draggableId, columnId, memberId, prevKey, nextKey });
+    const res = await settle(
+      moveTaskToColumn({ taskId: draggableId, columnId, memberId, prevKey, nextKey })
+    );
 
     if (!res.ok) {
       // Roll back this card only, and all three fields the optimistic update touched. Replacing
@@ -150,6 +166,23 @@ export function buildBoardDragEndHandler({
   };
 }
 
+/**
+ * The one dialog the board is showing or about to show. A single value, because as separate flags
+ * they were free to disagree: pressing a second card before the first had loaded left the first
+ * card's modal on screen with the second card's load still to land in it, and a card that finished
+ * loading late opened on top of whatever the user had moved on to.
+ */
+type BoardDialog =
+  | { kind: "none" }
+  /** The full row is on its way. Held so a slow fetch cannot leave the press with no feedback. */
+  | { kind: "loading"; taskId: string }
+  | { kind: "editing"; task: RawTask }
+  /** The column "Add task" was pressed in, so the new task lands there rather than leftmost. */
+  | { kind: "adding"; columnId: string; workspaceId: string }
+  | { kind: "moving"; task: BoardTask };
+
+const NO_DIALOG: BoardDialog = { kind: "none" };
+
 export function BoardClient({
   columns,
   tasks,
@@ -169,47 +202,42 @@ export function BoardClient({
   currentMemberIds: string[];
 }) {
   const [localTasks, setLocalTasks] = useState(tasks);
-  const [movingTask, setMovingTask] = useState<BoardTask | null>(null);
+  /**
+   * Older completed tasks the user asked for. Client state: a fresh visit starts collapsed. Where a
+   * card is in both lists, `localTasks` is the newer word on it.
+   */
+  const [olderDone, setOlderDone] = useState<BoardTask[]>([]);
 
   // Server data is the source of truth: moveTaskToColumn revalidates "/board", so a completed drop
   // arrives here as fresh `tasks` props, not just a resolved promise. Without this, the optimistic
   // overlay above is permanent — the board would never pick up a server-side correction or a change
   // made from another tab. Adjusting during render rather than in an effect avoids the extra pass
   // that renders stale rows first (react-hooks/set-state-in-effect) — mirrors tasks-page-client.tsx.
-  // Only localTasks is reset here, not olderDone/doneExpanded/moreOlder: the initial fetch is
-  // bounded to the done window and loadOlderDone only ever returns rows strictly older than its
-  // cursor, so the two populations are disjoint by construction — there is no stale "older" state
-  // for a fresh `tasks` prop to invalidate.
+  // The older done cards are kept, because the server's list never covers them — except any it now
+  // does include. That one was reopened, so its finished copy is out of date for good: left in
+  // place it would show in two columns, and return as a ghost once the reopened task went away.
   const [syncedFrom, setSyncedFrom] = useState(tasks);
   if (syncedFrom !== tasks) {
     setSyncedFrom(tasks);
     setLocalTasks(tasks);
+    const freshIds = new Set(tasks.map((t) => t.id));
+    setOlderDone((prev) => prev.filter((t) => !freshIds.has(t.id)));
   }
 
-  /**
-   * The task behind an opened card. `null` while nothing is open; the id alone while its full row
-   * is still loading, so a slow fetch cannot leave the press with no feedback at all.
-   */
-  const [editingTask, setEditingTask] = useState<RawTask | null>(null);
-  const [openingTaskId, setOpeningTaskId] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<BoardDialog>(NO_DIALOG);
+  /** Closes this dialog only: a save that outlives a dismissed one must not close its successor. */
+  const closeDialog = () => setDialog((prev) => (prev === dialog ? NO_DIALOG : prev));
 
-  /** The column "Add task" was pressed in, so the new task lands there rather than leftmost. */
-  const [addingIn, setAddingIn] = useState<{ columnId: string; workspaceId: string } | null>(null);
-
-  /** Older completed tasks the user asked for. Client state: a fresh visit starts collapsed. */
-  const [olderDone, setOlderDone] = useState<BoardTask[]>([]);
   const [doneExpanded, setDoneExpanded] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [moreOlder, setMoreOlder] = useState(true);
 
   const merged = useMemo(() => mergeColumns(columns), [columns]);
   const groupedByKey = useMemo(() => {
-    const grouped = groupTasks(merged, localTasks);
-    const terminal = merged.find((c) => c.isDone);
-    if (terminal && doneExpanded) {
-      grouped[terminal.key] = [...grouped[terminal.key], ...olderDone];
-    }
-    return grouped;
+    const localIds = new Set(localTasks.map((t) => t.id));
+    const all = [...localTasks, ...olderDone.filter((t) => !localIds.has(t.id))];
+    // Expanding the column is asking for the history the window hides.
+    return groupTasks(merged, all, new Date(), doneExpanded ? Infinity : DONE_WINDOW_DAYS);
   }, [merged, localTasks, doneExpanded, olderDone]);
 
   const onDragEnd = buildBoardDragEndHandler({
@@ -224,17 +252,16 @@ export function BoardClient({
    * Opens a card. The board's own query carries four fields per task; the edit modal needs
    * description, members, subtasks and recurrence, so the rest is fetched here rather than joined
    * into every render of the board.
+   *
+   * The last press wins: a reply only lands while the board is still waiting for that same card.
    */
   async function openTask(taskId: string) {
-    setOpeningTaskId(taskId);
-    const res = await loadTaskForEdit(taskId);
-    setOpeningTaskId(null);
+    setDialog({ kind: "loading", taskId });
+    const res = await settle(loadTaskForEdit(taskId));
+    const next: BoardDialog = res.ok ? { kind: "editing", task: res.task } : NO_DIALOG;
+    setDialog((prev) => (prev.kind === "loading" && prev.taskId === taskId ? next : prev));
 
-    if (!res.ok) {
-      toast(res.error ?? "Could not open that task", "error");
-      return;
-    }
-    setEditingTask(res.task);
+    if (!res.ok) toast(res.error ?? "Could not open that task", "error");
   }
 
   async function showOlder() {
@@ -255,13 +282,15 @@ export function BoardClient({
     }, null);
 
     setLoadingOlder(true);
-    const res = await loadOlderDone({
-      workspaceIds,
-      before:
-        oldest?.completedAt ??
-        new Date(Date.now() - DONE_WINDOW_DAYS * 86_400_000).toISOString(),
-      beforeId: oldest?.id,
-    });
+    const res = await settle(
+      loadOlderDone({
+        workspaceIds,
+        before:
+          oldest?.completedAt ??
+          new Date(Date.now() - DONE_WINDOW_DAYS * 86_400_000).toISOString(),
+        beforeId: oldest?.id,
+      })
+    );
     setLoadingOlder(false);
 
     if (!res.ok) {
@@ -361,14 +390,19 @@ export function BoardClient({
                           <div
                             ref={dragProvided.innerRef}
                             {...dragProvided.draggableProps}
-                            className={`rounded-md ${openingTaskId === task.id ? "opacity-60" : ""}`}
+                            className={`rounded-md ${
+                              dialog.kind === "loading" && dialog.taskId === task.id ? "opacity-60" : ""
+                            }`}
                           >
                             <BoardCard
                               task={task}
-                              onMove={() => setMovingTask(task)}
+                              onMove={() => setDialog({ kind: "moving", task })}
                               showWorkspace={showWorkspace}
                               isDragging={dragSnapshot.isDragging}
                               dragHandleProps={dragProvided.dragHandleProps ?? undefined}
+                              onDeleted={() =>
+                                setOlderDone((prev) => prev.filter((t) => t.id !== task.id))
+                              }
                               onOpen={task.completedAt ? undefined : () => void openTask(task.id)}
                             />
                           </div>
@@ -403,7 +437,7 @@ export function BoardClient({
                 return (
                   <button
                     type="button"
-                    onClick={() => setAddingIn({ columnId, workspaceId })}
+                    onClick={() => setDialog({ kind: "adding", columnId, workspaceId })}
                     aria-label={`Add a task to ${column.name}`}
                     className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-b-lg border-t border-(--color-border) px-3 text-sm font-medium text-(--color-text-secondary) transition-colors hover:bg-(--color-accent-subtle) hover:text-(--color-accent-text)"
                   >
@@ -454,33 +488,33 @@ export function BoardClient({
         Both modals are the list view's, unchanged. The board contributes the column context and
         nothing else — a second editor for the same task would be two places to fix every bug.
       */}
-      {addingIn && (
+      {dialog.kind === "adding" && (
         <NewTaskModal
           open
-          onClose={() => setAddingIn(null)}
+          onClose={closeDialog}
           workspaces={workspaces}
           currentMemberIds={currentMemberIds}
-          initialWorkspaceId={addingIn.workspaceId}
-          boardColumnId={addingIn.columnId}
+          initialWorkspaceId={dialog.workspaceId}
+          boardColumnId={dialog.columnId}
         />
       )}
 
-      {movingTask && (
+      {dialog.kind === "moving" && (
         <MoveTaskDialog
-          task={movingTask}
-          columns={columns.filter((column) => column.workspaceId === movingTask.workspaceId)}
-          memberId={memberIdByWorkspaceId[movingTask.workspaceId]}
-          onClose={() => setMovingTask(null)}
+          task={dialog.task}
+          columns={columns.filter((column) => column.workspaceId === dialog.task.workspaceId)}
+          memberId={memberIdByWorkspaceId[dialog.task.workspaceId]}
+          onClose={closeDialog}
         />
       )}
 
-      {editingTask && (
+      {dialog.kind === "editing" && (
         <EditTaskModal
           open
-          task={editingTask}
+          task={dialog.task}
           workspaces={workspaces}
           memberIdByWorkspaceId={memberIdByWorkspaceId}
-          onClose={() => setEditingTask(null)}
+          onClose={closeDialog}
         />
       )}
     </DragDropContext>

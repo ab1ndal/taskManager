@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useRef } from "react";
+import { useEffect, useState, useTransition, useRef } from "react";
 import { Circle, X } from "lucide-react";
 import { ICON_SECONDARY, ICON_STROKE } from "@/components/icon";
 import { createTaskWithSubtasks } from "./actions";
@@ -63,12 +63,19 @@ export function NewTaskModal({
   );
   const [subtaskRows, setSubtaskRows] = useState<SubtaskRow[]>([]);
   const [recurrence, setRecurrence] = useState<RecurrenceValue | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
   const [formError, setFormError] = useState("");
   const lastSubtaskRef = useRef<HTMLInputElement>(null);
   // One recognizer for the whole form: the task details field and every subtask's details field
   // share it, and claiming it from one field releases whichever held it.
   const dictation = useDictation();
+  const { stop: stopDictation } = dictation;
+
+  // /tasks keeps this component mounted while it is closed, so without this a session left running
+  // by Cancel or Escape holds the microphone open with no visible control to stop it.
+  useEffect(() => {
+    if (!open) stopDictation();
+  }, [open, stopDictation]);
 
   function handleWorkspaceChange(id: string) {
     setWorkspaceId(id);
@@ -225,8 +232,6 @@ export function NewTaskModal({
     );
   }
 
-  const disabled = pending;
-
   return (
     <Dialog
       open={open}
@@ -250,7 +255,9 @@ export function NewTaskModal({
             onWorkspaceChange={handleWorkspaceChange}
             selectedMemberIds={selectedMemberIds}
             onToggleMember={toggleMember}
-            disabled={disabled}
+            // Nothing here waits on a save: submitting empties and closes the form at once, so by
+            // the time it is on screen again it belongs to the next task.
+            disabled={false}
             dictation={dictation}
             recurrence={recurrence}
             // A new task has no prior rule to remember, so unlike the edit modal there is nothing
@@ -299,14 +306,12 @@ export function NewTaskModal({
                       value={row.title}
                       onChange={(e) => updateSubtask(i, "title", e.target.value)}
                       onKeyDown={(e) => handleSubtaskKeyDown(e, row.title)}
-                      disabled={disabled}
                       ref={i === subtaskRows.length - 1 ? lastSubtaskRef : undefined}
                       className="min-h-11 flex-1 min-w-0 border border-(--color-border) rounded-sm px-2 py-1 text-sm bg-transparent disabled:opacity-50"
                     />
                     <button
                       type="button"
                       onClick={() => removeSubtask(i)}
-                      disabled={disabled}
                       aria-label={`Remove subtask ${i + 1}`}
                       className="shrink-0 w-11 h-11 flex items-center justify-center text-(--color-text-muted) hover:text-(--color-text-primary) disabled:opacity-50"
                     >
@@ -324,7 +329,6 @@ export function NewTaskModal({
                       aria-label={`Subtask ${i + 1} details`}
                       value={row.description}
                       onChange={(value) => updateSubtask(i, "description", value)}
-                      disabled={disabled}
                       rows={2}
                       wrapperClassName="w-full sm:flex-1 min-w-0"
                       className="min-h-11 w-full border border-(--color-border) rounded-sm px-2 py-1 text-xs bg-transparent resize-none disabled:opacity-50"
@@ -334,7 +338,6 @@ export function NewTaskModal({
                       aria-label={`Subtask ${i + 1} due date`}
                       value={row.dueAt}
                       onChange={(e) => updateSubtask(i, "dueAt", e.target.value)}
-                      disabled={disabled}
                       // Safari renders a date input without a picker glyph and sizes it to its own
                       // text: at `text-xs` it came out 96px, narrower than the value it holds. The
                       // explicit floor keeps it legible in every engine.
@@ -347,7 +350,6 @@ export function NewTaskModal({
             <button
               type="button"
               onClick={addSubtaskRow}
-              disabled={disabled}
               className="mt-1 inline-flex items-center min-h-11 text-sm text-(--color-accent) hover:underline disabled:opacity-50"
             >
               + Add subtask
@@ -364,17 +366,16 @@ export function NewTaskModal({
             <button
               type="button"
               onClick={onClose}
-              disabled={disabled}
               className="min-h-11 px-4 py-2 text-sm rounded-sm border border-(--color-border) hover:bg-(--color-accent-subtle) transition-colors disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={!title.trim() || selectedMemberIds.length === 0 || pending}
+              disabled={!title.trim() || selectedMemberIds.length === 0}
               className="min-h-11 px-4 py-2 text-sm font-medium rounded-sm bg-(--color-accent) text-(--color-text-on-accent) hover:bg-(--color-accent-hover) disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
-              {pending ? "Adding…" : "Add task"}
+              Add task
             </button>
           </div>
         </form>

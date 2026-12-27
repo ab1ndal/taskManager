@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useReducer, useState } from "react";
 import { LoaderCircle, Mic, Square, TriangleAlert, Trash2 } from "lucide-react";
 
 import { toast } from "@/components/toaster";
@@ -9,18 +9,17 @@ import { addGroceryItem } from "./actions";
 import { parseGroceryDictation } from "./dictate-actions";
 import { GROCERY_CATEGORIES, isCategorySlug } from "./categories";
 import type { ReviewGroceryItem } from "./dictate-schema";
+import { INITIAL_SHEET, sheetReducer, type ReviewRow } from "./dictate-sheet-state";
 import { transcribeGroceryAudio } from "./transcribe-actions";
 import { MAX_RECORDING_MS, RECORDING_BITS_PER_SECOND } from "./transcribe-schema";
 import { useAudioRecorder, type RecorderStatus } from "@/lib/use-audio-recorder";
-
-type ReviewRow = ReviewGroceryItem & { id: string; error?: string };
 
 function toRows(items: ReviewGroceryItem[]): ReviewRow[] {
   return items.map((item) => ({ ...item, id: crypto.randomUUID() }));
 }
 
 const inputClass =
-  "block w-full min-w-0 min-h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base";
+  "block w-full min-w-0 min-h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base disabled:opacity-50";
 
 /**
  * Dictation entry point for one grocery view (shopping list or pantry).
@@ -34,45 +33,35 @@ const inputClass =
  * whether an item was typed one at a time or dictated as a list.
  */
 export function DictateSheet({ workspaceId, target }: { workspaceId: string; target: "stock" | "list" }) {
-  const [open, setOpen] = useState(false);
-  const [transcript, setTranscript] = useState("");
-  const [rows, setRows] = useState<ReviewRow[] | null>(null);
-  const [parseError, setParseError] = useState<string | null>(null);
-  const [parsing, startParsing] = useTransition();
-  const [committing, startCommitting] = useTransition();
-  const [transcribing, setTranscribing] = useState(false);
-  const [transcribeError, setTranscribeError] = useState<string | null>(null);
-  // Bumped whenever the sheet resets, so a transcription that returns after Cancel is dropped
-  // rather than written into a sheet the user already closed.
-  const sessionRef = useRef(0);
+  const [sheet, dispatch] = useReducer(sheetReducer, INITIAL_SHEET);
+  const { session } = sheet;
   const headingId = useId();
 
   const onRecorded = useCallback(
     async (audio: Blob) => {
-      const session = sessionRef.current;
-      setTranscribing(true);
-      setTranscribeError(null);
+      dispatch({ type: "clipSent" });
       const formData = new FormData();
       formData.append("workspaceId", workspaceId);
       formData.append("audio", audio);
       try {
         const result = await transcribeGroceryAudio(formData);
-        if (session !== sessionRef.current) return;
         if (!result.ok) {
-          setTranscribeError(result.error);
+          dispatch({ type: "requestFailed", session, error: result.error });
         } else if (result.text === "") {
-          setTranscribeError("Didn't catch anything — try again a little closer to the mic.");
+          dispatch({
+            type: "requestFailed",
+            session,
+            error: "Didn't catch anything — try again a little closer to the mic.",
+          });
         } else {
-          setTranscript((current) => (current.trim() === "" ? result.text : `${current.trimEnd()} ${result.text}`));
+          dispatch({ type: "transcribed", session, text: result.text });
         }
       } catch (error) {
         console.error("grocery transcription call rejected", error);
-        if (session === sessionRef.current) setTranscribeError(GENERIC_ERROR);
-      } finally {
-        if (session === sessionRef.current) setTranscribing(false);
+        dispatch({ type: "requestFailed", session, error: GENERIC_ERROR });
       }
     },
-    [workspaceId],
+    [session, workspaceId],
   );
 
   const recorder = useAudioRecorder({
@@ -80,101 +69,77 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
     maxDurationMs: MAX_RECORDING_MS,
     audioBitsPerSecond: RECORDING_BITS_PER_SECOND,
   });
-  const recording = recorder.status !== "idle";
-  const busy = recording || transcribing;
 
-  function reset() {
-    sessionRef.current += 1;
+  function cancel() {
     recorder.cancel();
-    setTranscribing(false);
-    setTranscribeError(null);
-    setOpen(false);
-    setTranscript("");
-    setRows(null);
-    setParseError(null);
+    dispatch({ type: "closed" });
   }
 
-  function parse() {
-    if (parsing || busy || transcript.trim() === "") return;
-    setParseError(null);
-    const session = sessionRef.current;
-    startParsing(async () => {
-      try {
-        const result = await parseGroceryDictation({ workspaceId, transcript });
-        if (session !== sessionRef.current) return;
-        if (!result.ok) {
-          setParseError(result.error);
-          return;
-        }
-        if (result.items.length === 0) {
-          setParseError("Couldn't make out any items in that — try rephrasing.");
-          return;
-        }
-        setRows(toRows(result.items));
-      } catch (error) {
-        console.error("grocery dictation parse call rejected", error);
-        if (session === sessionRef.current) setParseError(GENERIC_ERROR);
+  async function parse(transcript: string) {
+    dispatch({ type: "parseSent" });
+    try {
+      const result = await parseGroceryDictation({ workspaceId, transcript });
+      if (!result.ok) {
+        dispatch({ type: "requestFailed", session, error: result.error });
+      } else if (result.items.length === 0) {
+        dispatch({
+          type: "requestFailed",
+          session,
+          error: "Couldn't make out any items in that — try rephrasing.",
+        });
+      } else {
+        dispatch({ type: "parsed", session, rows: toRows(result.items) });
       }
-    });
+    } catch (error) {
+      console.error("grocery dictation parse call rejected", error);
+      dispatch({ type: "requestFailed", session, error: GENERIC_ERROR });
+    }
   }
 
-  function updateRow(id: string, patch: Partial<ReviewRow>) {
-    setRows((current) => current?.map((row) => (row.id === id ? { ...row, ...patch } : row)) ?? null);
+  async function commit(rows: ReviewRow[]) {
+    dispatch({ type: "commitSent" });
+    const outcomes = await Promise.all(
+      rows.map(async (row) => {
+        try {
+          const result = await addGroceryItem({
+            workspaceId,
+            name: row.name,
+            // A blank expiry is omitted, not sent as null: omitted means "estimate from the
+            // category", which is what every dictated row got before expiry could be spoken.
+            ...(target === "stock"
+              ? { category: row.category, quantity: row.quantity, ...(row.expiresOn ? { expiresOn: row.expiresOn } : {}) }
+              : {}),
+            target,
+          });
+          return { row, ok: result.ok, error: result.ok ? undefined : result.error };
+        } catch (error) {
+          console.error("grocery dictation commit call rejected", error);
+          return { row, ok: false, error: GENERIC_ERROR };
+        }
+      }),
+    );
+
+    const failed = outcomes.filter((outcome) => !outcome.ok);
+    if (failed.length === 0) {
+      toast(`Added ${outcomes.length} item${outcomes.length === 1 ? "" : "s"}`);
+      dispatch({ type: "closed" });
+      return;
+    }
+
+    dispatch({ type: "commitFailed", rows: failed.map(({ row, error }) => ({ ...row, error })) });
+    toast(
+      failed.length === outcomes.length
+        ? GENERIC_ERROR
+        : `Added ${outcomes.length - failed.length}, ${failed.length} need another look`,
+      "error",
+    );
   }
 
-  function removeRow(id: string) {
-    setRows((current) => {
-      const next = current?.filter((row) => row.id !== id) ?? null;
-      return next && next.length > 0 ? next : null;
-    });
-  }
-
-  function commit() {
-    if (committing || !rows || rows.length === 0) return;
-    startCommitting(async () => {
-      const outcomes = await Promise.all(
-        rows.map(async (row) => {
-          try {
-            const result = await addGroceryItem({
-              workspaceId,
-              name: row.name,
-              // A blank expiry is omitted, not sent as null: omitted means "estimate from the
-              // category", which is what every dictated row got before expiry could be spoken.
-              ...(target === "stock"
-                ? { category: row.category, quantity: row.quantity, ...(row.expiresOn ? { expiresOn: row.expiresOn } : {}) }
-                : {}),
-              target,
-            });
-            return { row, ok: result.ok, error: result.ok ? undefined : result.error };
-          } catch (error) {
-            console.error("grocery dictation commit call rejected", error);
-            return { row, ok: false, error: GENERIC_ERROR };
-          }
-        }),
-      );
-
-      const failed = outcomes.filter((outcome) => !outcome.ok);
-      if (failed.length === 0) {
-        toast(`Added ${outcomes.length} item${outcomes.length === 1 ? "" : "s"}`);
-        reset();
-        return;
-      }
-
-      setRows(failed.map(({ row, error }) => ({ ...row, error })));
-      toast(
-        failed.length === outcomes.length
-          ? GENERIC_ERROR
-          : `Added ${outcomes.length - failed.length}, ${failed.length} need another look`,
-        "error",
-      );
-    });
-  }
-
-  if (!open) {
+  if (sheet.phase === "closed") {
     return (
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => dispatch({ type: "opened" })}
         className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full border border-(--color-border) bg-(--color-surface) text-sm text-(--color-text-secondary)"
       >
         <Mic size={16} aria-hidden />
@@ -182,6 +147,8 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
       </button>
     );
   }
+
+  const committing = sheet.phase === "committing";
 
   return (
     <div
@@ -194,10 +161,10 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
           Dictate items
         </h2>
         {/* Disabled while committing: those inserts are already in flight and cannot be called
-            back, and a reset under them would let failed rows land in a closed sheet. */}
+            back, and closing the sheet under them would hide any row that failed. */}
         <button
           type="button"
-          onClick={reset}
+          onClick={cancel}
           disabled={committing}
           className="min-h-11 px-2 text-sm text-(--color-text-secondary) disabled:opacity-50"
         >
@@ -205,11 +172,11 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
         </button>
       </div>
 
-      {rows === null ? (
+      {sheet.phase !== "reviewing" && sheet.phase !== "committing" ? (
         <>
           <textarea
-            value={transcript}
-            onChange={(event) => setTranscript(event.target.value)}
+            value={sheet.transcript}
+            onChange={(event) => dispatch({ type: "transcriptEdited", transcript: event.target.value })}
             aria-label="Dictated grocery list"
             placeholder={
               recorder.isSupported
@@ -222,37 +189,37 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
           {recorder.isSupported && (
             <RecordControl
               status={recorder.status}
-              transcribing={transcribing}
+              phase={sheet.phase}
               onStart={() => {
-                setTranscribeError(null);
+                dispatch({ type: "recordingStarted" });
                 void recorder.start();
               }}
               onStop={recorder.stop}
             />
           )}
-          {(recorder.error ?? transcribeError) && (
+          {recorder.error && (
             <p role="alert" className="text-sm text-(--color-danger-text)">
-              {recorder.error ?? transcribeError}
+              {recorder.error}
             </p>
           )}
-          {parseError && (
+          {sheet.phase === "composing" && sheet.error && (
             <p role="alert" className="text-sm text-(--color-danger-text)">
-              {parseError}
+              {sheet.error}
             </p>
           )}
           <button
             type="button"
-            onClick={parse}
-            disabled={parsing || busy || transcript.trim() === ""}
+            onClick={() => void parse(sheet.transcript)}
+            disabled={sheet.phase !== "composing" || recorder.status !== "idle" || sheet.transcript.trim() === ""}
             className="min-h-11 px-4 rounded-full bg-(--color-accent) text-(--color-text-on-accent) text-sm font-medium disabled:opacity-50"
           >
-            {parsing ? "Parsing…" : "Parse"}
+            {sheet.phase === "parsing" ? "Parsing…" : "Parse"}
           </button>
         </>
       ) : (
         <>
           <ul className="space-y-2">
-            {rows.map((row) => (
+            {sheet.rows.map((row) => (
               <li
                 key={row.id}
                 className={`space-y-2 rounded-lg border p-2 ${
@@ -270,15 +237,17 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
                 <div className="flex items-center gap-2">
                   <input
                     value={row.name}
-                    onChange={(event) => updateRow(row.id, { name: event.target.value })}
+                    onChange={(event) => dispatch({ type: "rowEdited", id: row.id, patch: { name: event.target.value } })}
+                    disabled={committing}
                     aria-label="Item name"
                     className={`${inputClass} flex-1`}
                   />
                   <button
                     type="button"
-                    onClick={() => removeRow(row.id)}
+                    onClick={() => dispatch({ type: "rowRemoved", id: row.id })}
+                    disabled={committing}
                     aria-label={`Remove ${row.name}`}
-                    className="shrink-0 inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg text-(--color-text-secondary)"
+                    className="shrink-0 inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg text-(--color-text-secondary) disabled:opacity-50"
                   >
                     <Trash2 size={16} aria-hidden />
                   </button>
@@ -288,10 +257,13 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
                     <input
                       value={row.quantity ?? ""}
                       onChange={(event) =>
-                        updateRow(row.id, {
-                          quantity: event.target.value === "" ? null : Number(event.target.value),
+                        dispatch({
+                          type: "rowEdited",
+                          id: row.id,
+                          patch: { quantity: event.target.value === "" ? null : Number(event.target.value) },
                         })
                       }
+                      disabled={committing}
                       type="number"
                       inputMode="numeric"
                       min={1}
@@ -305,8 +277,10 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
                     <select
                       value={row.category}
                       onChange={(event) => {
-                        if (isCategorySlug(event.target.value)) updateRow(row.id, { category: event.target.value });
+                        if (!isCategorySlug(event.target.value)) return;
+                        dispatch({ type: "rowEdited", id: row.id, patch: { category: event.target.value } });
                       }}
+                      disabled={committing}
                       aria-label="Category"
                       className={`${inputClass} h-11`}
                     >
@@ -323,7 +297,10 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
                     <span className="shrink-0">Expires</span>
                     <input
                       value={row.expiresOn ?? ""}
-                      onChange={(event) => updateRow(row.id, { expiresOn: event.target.value || null })}
+                      onChange={(event) =>
+                        dispatch({ type: "rowEdited", id: row.id, patch: { expiresOn: event.target.value || null } })
+                      }
+                      disabled={committing}
                       type="date"
                       min="2020-01-01"
                       max="2100-01-01"
@@ -347,7 +324,7 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setRows(null)}
+              onClick={() => dispatch({ type: "backPressed" })}
               disabled={committing}
               className="min-h-11 px-3 text-sm text-(--color-text-secondary)"
             >
@@ -355,11 +332,11 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
             </button>
             <button
               type="button"
-              onClick={commit}
-              disabled={committing || rows.length === 0}
+              onClick={() => void commit(sheet.rows)}
+              disabled={committing}
               className="min-h-11 px-4 rounded-full bg-(--color-accent) text-(--color-text-on-accent) text-sm font-medium disabled:opacity-50"
             >
-              {committing ? "Adding…" : `Add ${rows.length} item${rows.length === 1 ? "" : "s"}`}
+              {committing ? "Adding…" : `Add ${sheet.rows.length} item${sheet.rows.length === 1 ? "" : "s"}`}
             </button>
           </div>
         </>
@@ -379,16 +356,17 @@ function formatElapsed(ms: number): string {
  */
 function RecordControl({
   status,
-  transcribing,
+  phase,
   onStart,
   onStop,
 }: {
   status: RecorderStatus;
-  transcribing: boolean;
+  phase: "composing" | "transcribing" | "parsing";
   onStart: () => void;
   onStop: () => void;
 }) {
   const [elapsedMs, setElapsedMs] = useState(0);
+  const transcribing = phase === "transcribing";
 
   useEffect(() => {
     if (status !== "recording") return;
@@ -415,7 +393,7 @@ function RecordControl({
         <button
           type="button"
           onClick={onStart}
-          disabled={transcribing}
+          disabled={phase !== "composing"}
           className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-full border border-(--color-border) bg-(--color-surface) text-sm font-medium disabled:opacity-50"
         >
           {transcribing ? (

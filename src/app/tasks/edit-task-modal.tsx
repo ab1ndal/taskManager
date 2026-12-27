@@ -67,20 +67,26 @@ export function formatUpdateTimestamp(iso: string): string {
   });
 }
 
-export function EditTaskModal({
-  open,
-  task,
-  onClose,
-  workspaces,
-  memberIdByWorkspaceId,
-}: {
+type EditTaskModalProps = {
   open: boolean;
   task: RawTask;
   onClose: () => void;
   workspaces: Workspace[];
   /** The signed-in user's own member row per workspace, used to preselect them after a move. */
   memberIdByWorkspaceId: Record<string, string>;
-}) {
+};
+
+/**
+ * Keyed by task, so every field below belongs to exactly one task. All of them are drafts seeded
+ * from `task` on mount; without the key, a modal pointed at a second task kept the first one's
+ * title, details and assignees and saved them under the second one's id. The key lives here rather
+ * than at the call sites so no caller can leave it out.
+ */
+export function EditTaskModal(props: EditTaskModalProps) {
+  return <EditTaskForm key={props.task.id} {...props} />;
+}
+
+function EditTaskForm({ open, task, onClose, workspaces, memberIdByWorkspaceId }: EditTaskModalProps) {
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [dueAt, setDueAt] = useState(task.due_at ? task.due_at.slice(0, 10) : "");
@@ -93,14 +99,9 @@ export function EditTaskModal({
   const [recurrenceEnabled, setRecurrenceEnabled] = useState<boolean>(Boolean(task.recurring));
   // Snapshot of what the modal loaded, held apart from `recurrence`/`recurrenceEnabled` above so a
   // save can tell "the user changed the schedule" from "the schedule fields simply exist" — see
-  // handleSubmit's `recurrenceChanged`. Never written to after load except when the modal is
-  // repointed at a different task.
-  const [initialRecurrence, setInitialRecurrence] = useState<RecurrenceValue | null>(
-    task.recurrence ?? null
-  );
-  const [initialRecurrenceEnabled, setInitialRecurrenceEnabled] = useState<boolean>(
-    Boolean(task.recurring)
-  );
+  // handleSubmit's `recurrenceChanged`. Never written to after load.
+  const [initialRecurrence] = useState<RecurrenceValue | null>(task.recurrence ?? null);
+  const [initialRecurrenceEnabled] = useState<boolean>(Boolean(task.recurring));
   const [pending, startTransition] = useTransition();
   const [formError, setFormError] = useState("");
 
@@ -123,19 +124,6 @@ export function EditTaskModal({
   // A subtask carries its own details and due date, so deleting one is the same destructive weight
   // as deleting a task — it goes through the same confirmation rather than firing on first click.
   const [subtaskToDelete, setSubtaskToDelete] = useState<Subtask | null>(null);
-
-  // Reset during render (not in an effect) when the modal is pointed at a different task, so the
-  // previous task's updates never render against the new one while the refetch is in flight.
-  const [loadedTaskId, setLoadedTaskId] = useState(task.id);
-  if (loadedTaskId !== task.id) {
-    setLoadedTaskId(task.id);
-    setUpdates([]);
-    setUpdatesLoadError("");
-    setRecurrence(task.recurrence ?? null);
-    setRecurrenceEnabled(Boolean(task.recurring));
-    setInitialRecurrence(task.recurrence ?? null);
-    setInitialRecurrenceEnabled(Boolean(task.recurring));
-  }
 
   // One controller for the whole modal: the update composer, the task description and both subtask
   // description fields share a single recognizer, and claiming it from one field releases the rest.
@@ -469,6 +457,8 @@ export function EditTaskModal({
     <Dialog
       open={open}
       onClose={onClose}
+      // Same rule as Cancel below. Only a schedule save is ever pending with this still open.
+      dismissible={!pending}
       initialFocusSelector="input[type=text]"
       ariaLabelledBy="edit-task-modal-title"
     >
