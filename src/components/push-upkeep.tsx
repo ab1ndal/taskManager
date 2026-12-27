@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { subscribeToPush } from "@/app/settings/notification-actions";
 
 /**
  * Keeps the push state correct while the app is open, without ever prompting.
@@ -36,7 +35,13 @@ export function PushUpkeep() {
         const registration = await navigator.serviceWorker.getRegistration("/");
         const subscription = await registration?.pushManager.getSubscription();
         if (cancelled || !subscription) return;
-        await subscribeToPush(subscription.toJSON());
+        // A plain fetch, not the Server Action: actions queue, and this one would go ahead of the
+        // user's first tap.
+        await fetch("/api/push-subscription", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(subscription),
+        });
       } catch {
         // An offline open or a revoked subscription is not actionable here; the settings screen
         // reports the real state and the next open tries again.

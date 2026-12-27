@@ -1,4 +1,5 @@
-import { z } from "zod";
+// `* as z`, not `{ z }`: the browser bundle otherwise keeps every zod locale, 40 KB gzipped.
+import * as z from "zod";
 
 /**
  * Input contracts for the task server actions.

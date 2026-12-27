@@ -1,16 +1,14 @@
 import { render, waitFor } from "@testing-library/react";
 import { PushUpkeep } from "../push-upkeep";
 
-const subscribeToPush = jest.fn();
-jest.mock("@/app/settings/notification-actions", () => ({
-  subscribeToPush: (input: unknown) => subscribeToPush(input),
-}));
-
+const fetchMock = jest.fn();
 const clearAppBadge = jest.fn().mockResolvedValue(undefined);
 const getSubscription = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  fetchMock.mockResolvedValue({ ok: true });
+  global.fetch = fetchMock;
   Object.defineProperty(navigator, "clearAppBadge", { configurable: true, value: clearAppBadge });
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
@@ -33,7 +31,13 @@ it("re-registers the subscription the browser currently holds", async () => {
 
   render(<PushUpkeep />);
 
-  await waitFor(() => expect(subscribeToPush).toHaveBeenCalledWith(json));
+  // By `fetch`, never a Server Action: Next queues those, so the user's first tap would wait.
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/push-subscription",
+      expect.objectContaining({ method: "POST", body: JSON.stringify(json) })
+    )
+  );
 });
 
 it("does not register anything when the device has no subscription", async () => {
@@ -42,5 +46,5 @@ it("does not register anything when the device has no subscription", async () =>
   render(<PushUpkeep />);
 
   await waitFor(() => expect(clearAppBadge).toHaveBeenCalled());
-  expect(subscribeToPush).not.toHaveBeenCalled();
+  expect(fetchMock).not.toHaveBeenCalled();
 });
