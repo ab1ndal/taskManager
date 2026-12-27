@@ -457,6 +457,8 @@ function EditTaskForm({ open, task, onClose, workspaces, memberIdByWorkspaceId }
     <Dialog
       open={open}
       onClose={onClose}
+      // Same rule as Cancel below. Only a schedule save is ever pending with this still open.
+      dismissible={!pending}
       initialFocusSelector="input[type=text]"
       ariaLabelledBy="edit-task-modal-title"
     >
