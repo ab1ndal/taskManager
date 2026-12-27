@@ -34,6 +34,8 @@ export function ProfileTab() {
     if (error) {
       toast(error.message, "error");
     } else {
+      // The nav reads the name from the access token, which only a refresh re-issues.
+      await supabase.auth.refreshSession();
       toast("Profile updated");
       router.refresh();
     }

@@ -27,13 +27,29 @@ export async function createClient() {
   );
 }
 
+/** The parts of the signed-in user a render needs, all of which the access token carries. */
+export type SessionUser = {
+  id: string;
+  email?: string;
+  user_metadata: { name?: string };
+};
+
 /**
- * `cache()` memoizes this per request-render, so the layout and the page it wraps — both of which
- * call this in the same render pass — hit the network once and see the identical result. Before
- * this, the layout's own `getUser()` call and a page's independent one could disagree (one seeing a
- * session, the other not) under flaky connectivity, which is exactly the failure mode this fixes.
+ * Who is signed in, for rendering. Verifies the access token's signature locally against the
+ * project's public key (`getClaims`) instead of asking the Auth server, so it costs no round trip.
+ *
+ * The trade is that a session revoked elsewhere still renders until its token expires. Writes do
+ * not accept that: `requireUser` in `lib/auth.ts` asks the Auth server every time.
+ *
+ * `cache()` memoizes this per request-render, so the layout and the page it wraps always agree on
+ * whether there is a session.
  */
 export const getUser = cache(async () => {
   const supabase = await createClient();
-  return supabase.auth.getUser();
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  const user: SessionUser | null = claims
+    ? { id: claims.sub, email: claims.email, user_metadata: claims.user_metadata ?? {} }
+    : null;
+  return { data: { user }, error };
 });

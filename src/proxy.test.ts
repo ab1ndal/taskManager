@@ -8,10 +8,14 @@
  */
 import { NextRequest } from "next/server";
 
-const getUser = jest.fn();
+const getClaims = jest.fn();
+let cookieAdapter: { setAll: (cookies: { name: string; value: string; options: object }[]) => void };
 
 jest.mock("@supabase/ssr", () => ({
-  createServerClient: () => ({ auth: { getUser } }),
+  createServerClient: (_url: string, _key: string, options: { cookies: typeof cookieAdapter }) => {
+    cookieAdapter = options.cookies;
+    return { auth: { getClaims } };
+  },
 }));
 
 import { proxy } from "./proxy";
@@ -21,7 +25,7 @@ function request(path: string) {
 }
 
 beforeEach(() => {
-  getUser.mockResolvedValue({ data: { user: null } });
+  getClaims.mockResolvedValue({ data: null, error: null });
 });
 
 describe("proxy", () => {
@@ -43,5 +47,27 @@ describe("proxy", () => {
     const response = await proxy(request("/sw.js"));
 
     expect(response.status).toBe(200);
+  });
+
+  it("sends a signed-in visitor away from /login", async () => {
+    getClaims.mockResolvedValue({ data: { claims: { sub: "u1" } }, error: null });
+
+    const response = await proxy(request("/login"));
+
+    expect(response.headers.get("location")).toBe("https://hearth.test/tasks");
+  });
+
+  // A stale cookie downstream makes the render refresh a token that has already been rotated.
+  it("forwards the refreshed session cookie to the render", async () => {
+    getClaims.mockImplementation(async () => {
+      cookieAdapter.setAll([{ name: "sb-auth", value: "fresh", options: {} }]);
+      return { data: { claims: { sub: "u1" } }, error: null };
+    });
+
+    const response = await proxy(
+      new NextRequest("https://hearth.test/tasks", { headers: { cookie: "sb-auth=stale" } })
+    );
+
+    expect(response.headers.get("x-middleware-request-cookie")).toBe("sb-auth=fresh");
   });
 });

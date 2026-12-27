@@ -47,7 +47,7 @@ export default async function RootLayout({
   } = await getUser();
 
   if (error) {
-    console.error("layout: supabase.auth.getUser failed", { error: error.message });
+    console.error("layout: reading the session failed", { error: error.message });
   }
 
   // proxy.ts already redirects a signed-out visitor away from every route except /login and

@@ -5,6 +5,14 @@ import { isCategorySlug, localToday, type CategorySlug } from "./categories";
 import { GroceriesClient } from "./groceries-client";
 import type { GroceryItem } from "./types";
 
+type LotRow = {
+  id: string;
+  quantity: number | null;
+  expires_on: string | null;
+  expiry_is_estimate: boolean;
+  version: number;
+};
+
 type SearchParams = Promise<{ view?: string; workspace?: string }>;
 
 /**
@@ -36,7 +44,7 @@ export default async function GroceriesPage({ searchParams }: { searchParams: Se
   } = await getUser();
 
   if (userError) {
-    console.error("groceries: supabase.auth.getUser failed", { error: userError.message });
+    console.error("groceries: reading the session failed", { error: userError.message });
   }
 
   // RLS decides what comes back; the filters below shape the result rather than protect it.
@@ -74,33 +82,24 @@ export default async function GroceriesPage({ searchParams }: { searchParams: Se
   // rows for two people this is one query rather than a suggestions endpoint.
   const { data: rows, error: rowsError } = await supabase
     .from("grocery_items")
-    .select("id, name, category, needed, times_added")
+    .select("id, name, category, needed, times_added, grocery_lots(id, quantity, expires_on, expiry_is_estimate, version)")
     .eq("workspace_id", workspaceId);
   if (rowsError) throw new Error("Could not load grocery items", { cause: rowsError });
 
-  const itemIds = (rows ?? []).map((row) => row.id as string);
-  const { data: lotRows, error: lotsError } = itemIds.length
-    ? await supabase.from("grocery_lots")
-      .select("id, item_id, quantity, expires_on, expiry_is_estimate, version")
-      .in("item_id", itemIds)
-    : { data: [], error: null };
-  if (lotsError) throw new Error("Could not load grocery stock", { cause: lotsError });
-  // One stock row per item, enforced by grocery_lots_one_per_item (migration 031).
-  const lotByItem = new Map((lotRows ?? []).map((row) => [row.item_id as string, row]));
-
   const items: GroceryItem[] = (rows ?? []).map((row) => {
-    const lot = lotByItem.get(row.id as string);
+    // One object, not a list: grocery_lots_one_per_item (migration 031) makes the relation 1:1.
+    const lot = row.grocery_lots as unknown as LotRow | null;
     return {
       id: row.id as string,
       name: row.name as string,
       category: rowCategory(row.category),
       needed: row.needed as boolean,
-      inStock: lot !== undefined,
-      lotId: (lot?.id as string | undefined) ?? null,
-      lotVersion: (lot?.version as number | undefined) ?? null,
-      quantity: (lot?.quantity as number | undefined) ?? null,
-      expiresOn: (lot?.expires_on as string | null | undefined) ?? null,
-      expiryIsEstimate: (lot?.expiry_is_estimate as boolean | undefined) ?? false,
+      inStock: lot !== null,
+      lotId: lot?.id ?? null,
+      lotVersion: lot?.version ?? null,
+      quantity: lot?.quantity ?? null,
+      expiresOn: lot?.expires_on ?? null,
+      expiryIsEstimate: lot?.expiry_is_estimate ?? false,
       timesAdded: row.times_added as number,
     };
   });

@@ -33,6 +33,9 @@ export async function proxy(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
+          // `requestHeaders` was copied before the refresh. Without this the render downstream gets
+          // the old cookie and refreshes the already-rotated token a second time.
+          requestHeaders.set("cookie", request.headers.get("cookie") ?? "");
           supabaseResponse = NextResponse.next({ request: { headers: requestHeaders } });
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
@@ -42,13 +45,12 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  // Verified locally against the project's signing key; see getUser in lib/supabase/server.ts.
+  const { data, error } = await supabase.auth.getClaims();
+  const signedIn = Boolean(data?.claims);
 
   if (error) {
-    console.error("proxy: supabase.auth.getUser failed", {
+    console.error("proxy: supabase.auth.getClaims failed", {
       pathname: request.nextUrl.pathname,
       error: error.message,
     });
@@ -58,7 +60,7 @@ export async function proxy(request: NextRequest) {
   const isAuthRoute =
     pathname.startsWith("/login") || pathname.startsWith("/auth");
 
-  if (!user && !isAuthRoute) {
+  if (!signedIn && !isAuthRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
@@ -67,7 +69,7 @@ export async function proxy(request: NextRequest) {
   const isResetMode =
     request.nextUrl.searchParams.get("mode") === "reset";
 
-  if (user && pathname === "/login" && !isResetMode) {
+  if (signedIn && pathname === "/login" && !isResetMode) {
     const url = request.nextUrl.clone();
     url.pathname = "/tasks";
     return NextResponse.redirect(url);
