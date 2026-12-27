@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/browser";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "@/components/toaster";
@@ -13,10 +12,10 @@ export function NavUser({ name, email }: { name: string; email: string }) {
 
   async function handleLogout() {
     setSigningOut(true);
-    const supabase = createClient();
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      toast(error.message, "error");
+    // `fetch` rejects when there is no connection, which means the same thing here as a failure.
+    const response = await fetch("/auth/signout", { method: "POST" }).catch(() => null);
+    if (!response?.ok) {
+      toast("Could not sign out. Check your connection and try again.", "error");
       setSigningOut(false);
     } else {
       toast("Signed out");
