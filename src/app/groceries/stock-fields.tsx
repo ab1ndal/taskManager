@@ -1,7 +1,7 @@
 "use client";
 
 export type ExpiryMode = "none" | "date" | "estimate";
-const control = "block w-full min-w-0 h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base";
+const control = "mt-1.5 block w-full min-w-0 h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base";
 
 export function StockFields({ quantity, setQuantity, date, setDate, mode, setMode }: {
   quantity: string; setQuantity: (value: string) => void;
