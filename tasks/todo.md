@@ -18,9 +18,9 @@ and Vercel runtime errors. After a merge, the next PR needs its conflicts and te
 | #16 text typed before hydration | `fix/typed-before-hydration` | open, being verified |
 | #17 implicit state machines | `fix/implicit-state-machines` | open, being verified |
 | #18 about 100 KB less JS | `perf/less-javascript` | open, being verified (two new public routes) |
-| #19 small visual defects | `fix/small-ui-defects` | open, main session verifying by screenshot |
+| #19 small visual defects | `fix/small-ui-defects` | merged, in production, no runtime errors |
 | none yet: instant grocery taps | `perf/grocery-optimistic-taps` | agent running its last e2e |
-| none yet: instant tabs | `perf/instant-tabs` | agent finishing |
+| #20 instant tabs | `perf/instant-tabs` | open; merge after grocery taps, rebase (conflict in `groceries-client.tsx`: keep `items: serverItems` and `today`, drop `view`, keep both new `const` lines), then verify the two together |
 
 Worktrees are in `.worktrees/<track>`; `verify-b`, `verify-c`, `verify-d` belong to verifiers of
 #16, #17, #18. Remove them all with `git worktree remove` once everything is merged. Shared rules
