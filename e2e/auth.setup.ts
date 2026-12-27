@@ -1,7 +1,5 @@
 import { test as setup, expect } from "@playwright/test";
-import { TEST_USER } from "./fixtures";
-
-const AUTH_FILE = "e2e/.auth/user.json";
+import { AUTH_FILE, TEST_USER } from "./fixtures";
 
 /**
  * Signs in through the real login form rather than injecting a session, so the auth path itself is

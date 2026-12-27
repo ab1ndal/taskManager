@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { E2E_RUN } from "./fixtures";
 
 /**
  * Every other assertion in this suite measures a property. A layout that drifts without violating
@@ -21,6 +22,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     !VISUAL_PROJECTS.includes(testInfo.project.name),
     "baselines are captured on chromium and iphone only"
   );
+  test.skip(E2E_RUN !== "", "baselines show the default workspace name; run without E2E_RUN");
   // Transitions mid-capture are the classic flake; the app already collapses them under this.
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
