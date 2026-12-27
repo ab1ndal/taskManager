@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
 
 import { TabPill } from "@/app/tasks/tab-pill";
@@ -31,15 +32,15 @@ function chipClass(selected: boolean) {
 export function GroceriesClient({
   workspaceId,
   items: serverItems,
-  view,
   today,
 }: {
   workspaceId: string;
   items: GroceryItem[];
-  view: "stock" | "buy";
   today: string;
 }) {
   const items = usePendingItems(serverItems);
+  // Both views come from `items`, which holds the whole household list, so switching is local.
+  const view = useSearchParams().get("view") === "stock" ? "stock" : "buy";
   const [purchase, setPurchase] = useState<GroceryItem | null>(null);
   const [sort, setSort] = useState<SortMode>("expiry");
   const [category, setCategory] = useState<string | null>(null);
@@ -88,8 +89,8 @@ export function GroceriesClient({
   return (
     <div className="mx-auto w-full max-w-2xl">
       <div className="flex gap-2 px-3 py-2 overflow-x-auto">
-        <TabPill href={`/groceries?${new URLSearchParams({ view: "buy", workspace: workspaceId })}`} label="Shopping list" matchKey="view" matchValue="buy" />
-        <TabPill href={`/groceries?${new URLSearchParams({ view: "stock", workspace: workspaceId })}`} label="Pantry" matchKey="view" matchValue="stock" />
+        <TabPill href={`/groceries?${new URLSearchParams({ view: "buy", workspace: workspaceId })}`} label="Shopping list" matchKey="view" matchValue="buy" instant />
+        <TabPill href={`/groceries?${new URLSearchParams({ view: "stock", workspace: workspaceId })}`} label="Pantry" matchKey="view" matchValue="stock" instant />
       </div>
 
       <OfflineBanner />

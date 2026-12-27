@@ -5,8 +5,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 // stubbed so these tests stay about rendering and filtering.
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: jest.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(mockSearch),
 }));
+let mockSearch = "";
 jest.mock("./actions", () => ({
   addGroceryItem: jest.fn(async () => ({ ok: true, itemId: "g9" })),
   setNeeded: jest.fn(async () => ({ ok: true, itemId: "g1" })),
@@ -37,9 +38,15 @@ const items: GroceryItem[] = [
 
 const props = { workspaceId: "11111111-1111-4111-8111-111111111111", items, today: "2026-09-06" };
 
+/** The client reads its view from the URL. */
+function page(view: "stock" | "buy", shown = items) {
+  mockSearch = `view=${view}`;
+  return <GroceriesClient {...props} items={shown} />;
+}
+
 describe("GroceriesClient", () => {
   it("shows in-stock items in the pantry view, archived excluded", () => {
-    render(<GroceriesClient {...props} view="stock" />);
+    render(page("stock"));
     expect(screen.getByText("Rice")).toBeInTheDocument();
     expect(screen.getByText("Spinach")).toBeInTheDocument();
     expect(screen.queryByText("Milk")).not.toBeInTheDocument();
@@ -47,22 +54,22 @@ describe("GroceriesClient", () => {
   });
 
   it("shows needed items in the shopping view, including one we still have", () => {
-    render(<GroceriesClient {...props} view="buy" />);
+    render(page("buy"));
     expect(screen.getByText("Milk")).toBeInTheDocument();
     expect(screen.getByText("Spinach")).toBeInTheDocument();
     expect(screen.queryByText("Rice")).not.toBeInTheDocument();
   });
 
   it("offers the sort control in the pantry only", () => {
-    const { rerender } = render(<GroceriesClient {...props} view="stock" />);
+    const { rerender } = render(page("stock"));
     expect(screen.getByRole("group", { name: /sort/i })).toBeInTheDocument();
 
-    rerender(<GroceriesClient {...props} view="buy" />);
+    rerender(page("buy"));
     expect(screen.queryByRole("group", { name: /sort/i })).not.toBeInTheDocument();
   });
 
   it("hides the category filter until a view gets long", () => {
-    render(<GroceriesClient {...props} view="stock" />);
+    render(page("stock"));
     expect(screen.queryByRole("group", { name: /filter/i })).not.toBeInTheDocument();
   });
 
@@ -82,7 +89,7 @@ describe("GroceriesClient", () => {
       timesAdded: 1, lotId: null, lotVersion: null,
     }));
 
-    render(<GroceriesClient {...props} items={many} view="stock" />);
+    render(page("stock", many));
     const filter = screen.getByRole("group", { name: /filter/i });
 
     fireEvent.click(screen.getByRole("button", { name: /dairy/i }));
@@ -94,12 +101,12 @@ describe("GroceriesClient", () => {
   });
 
   it("shows an empty state when a view has nothing", () => {
-    render(<GroceriesClient {...props} items={[]} view="buy" />);
+    render(page("buy", []));
     expect(screen.getByText(/list is empty/i)).toBeInTheDocument();
   });
 
   it("groups pantry items under category headers when sorted by name", () => {
-    render(<GroceriesClient {...props} view="stock" />);
+    render(page("stock"));
     fireEvent.click(screen.getByRole("button", { name: "By name" }));
 
     const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
@@ -112,7 +119,7 @@ describe("GroceriesClient", () => {
       ...props.items[0], id: `n${i}`, name: `Item ${String(i).padStart(2, "0")}`,
       category: i < 3 ? "dairy" : "pantry",
     }));
-    render(<GroceriesClient {...props} items={many} view="stock" />);
+    render(page("stock", many));
     fireEvent.click(screen.getByRole("button", { name: "By name" }));
     fireEvent.click(screen.getByRole("button", { name: /dairy/i }));
 
@@ -121,7 +128,7 @@ describe("GroceriesClient", () => {
 });
 
 it("retains the selected workspace in both view links", () => {
-  render(<GroceriesClient {...props} view="buy" />);
+  render(page("buy"));
   for (const [label, view] of [["Shopping list", "buy"], ["Pantry", "stock"]]) {
     expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", `/groceries?view=${view}&workspace=${props.workspaceId}`);
   }
@@ -131,9 +138,9 @@ it("shopping ignores a pantry category filter and shows no category controls", (
   const many = Array.from({ length: 20 }, (_, i): GroceryItem => ({
     ...props.items[0], id: `m${i}`, name: `Product ${i}`, category: i < 3 ? "dairy" : "pantry", needed: true,
   }));
-  const { rerender } = render(<GroceriesClient {...props} items={many} view="stock" />);
+  const { rerender } = render(page("stock", many));
   fireEvent.click(screen.getByRole("button", { name: /dairy/i }));
-  rerender(<GroceriesClient {...props} items={many} view="buy" />);
+  rerender(page("buy", many));
   expect(screen.queryByRole("group", { name: /filter/i })).not.toBeInTheDocument();
   expect(screen.queryByRole("combobox", { name: "Category" })).not.toBeInTheDocument();
   expect(screen.getAllByText(/^Product /)).toHaveLength(20);
@@ -148,7 +155,7 @@ describe("pantry search", () => {
   const search = () => screen.getByRole("searchbox", { name: "Search pantry" });
 
   it("shows only items whose name contains the text, case-insensitively", () => {
-    render(<GroceriesClient {...props} items={pantry} view="stock" />);
+    render(page("stock", pantry));
     fireEvent.change(search(), { target: { value: "PAN" } });
     expect(screen.getByText("Paneer")).toBeInTheDocument();
     expect(screen.getByText("Pan masala")).toBeInTheDocument();
@@ -157,7 +164,7 @@ describe("pantry search", () => {
   });
 
   it("lists typo matches under Similar", () => {
-    render(<GroceriesClient {...props} items={pantry} view="stock" />);
+    render(page("stock", pantry));
     fireEvent.change(search(), { target: { value: "panner" } });
     expect(screen.getByRole("heading", { name: "Similar" })).toBeInTheDocument();
     expect(screen.getByText("Paneer")).toBeInTheDocument();
@@ -165,7 +172,7 @@ describe("pantry search", () => {
   });
 
   it("says so when nothing matches, and clearing brings everything back", () => {
-    render(<GroceriesClient {...props} items={pantry} view="stock" />);
+    render(page("stock", pantry));
     fireEvent.change(search(), { target: { value: "xyz" } });
     expect(screen.getByText(/No items match/)).toHaveTextContent("No items match “xyz”.");
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
@@ -174,14 +181,14 @@ describe("pantry search", () => {
   });
 
   it("drops category headers while searching", () => {
-    render(<GroceriesClient {...props} items={pantry} view="stock" />);
+    render(page("stock", pantry));
     fireEvent.click(screen.getByRole("button", { name: "By name" }));
     fireEvent.change(search(), { target: { value: "pan" } });
     expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
   });
 
   it("is not offered on the shopping list", () => {
-    render(<GroceriesClient {...props} items={pantry} view="buy" />);
+    render(page("buy", pantry));
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 });
@@ -192,7 +199,7 @@ it("Bought on the shopping list adds stock only while the item is still needed",
   const { markBought } = jest.requireMock("./actions") as { markBought: jest.Mock };
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   const milk = { ...items[1], id: "33333333-3333-4333-8333-333333333333" };
-  render(<GroceriesClient {...props} items={[milk]} view="buy" />);
+  render(page("buy", [milk]));
   fireEvent.click(screen.getByRole("button", { name: "Bought Milk" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(markBought).toHaveBeenCalledWith(
@@ -203,7 +210,7 @@ it("Bought on the shopping list adds stock only while the item is still needed",
 it("shows an expired item exactly once", () => {
   const expired: GroceryItem = { id: "e1", name: "Curd", category: "dairy", inStock: true, needed: false,
     quantity: 2, expiresOn: "2026-09-01", expiryIsEstimate: false, timesAdded: 1, lotId: "lot-e1", lotVersion: 1 };
-  render(<GroceriesClient {...props} items={[expired]} view="stock" />);
+  render(page("stock", [expired]));
   expect(screen.getAllByText("Curd")).toHaveLength(1);
   expect(screen.queryByText("Check expired stock")).not.toBeInTheDocument();
 });

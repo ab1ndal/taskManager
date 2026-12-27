@@ -109,7 +109,6 @@ export default async function GroceriesPage({ searchParams }: { searchParams: Se
       <GroceriesClient
         workspaceId={workspaceId}
         items={items}
-        view={view}
         today={localToday()}
       />
     </main>
