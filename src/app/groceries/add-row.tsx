@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { toast } from "@/components/toaster";
 import { GENERIC_ERROR } from "@/app/tasks/action-result";
@@ -25,6 +25,12 @@ export function AddRow({
   const [stocking, setStocking] = useState<{ name: string; category: CategorySlug | null; typed: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // The server-rendered field accepts typing before React attaches to it, up to 1.5 s on a slow
+  // phone. Those keystrokes fire no onChange, so without this the text shows but Add stays disabled.
+  useEffect(() => {
+    if (inputRef.current?.value) setName(inputRef.current.value);
+  }, []);
 
   const suggestions = suggestNames(items, name);
 

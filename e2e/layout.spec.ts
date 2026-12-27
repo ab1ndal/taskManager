@@ -140,6 +140,8 @@ test("controls inside the grocery edit dialog meet the 44px touch minimum", asyn
   await page.goto("/groceries?view=stock");
   const input = page.getByRole("textbox", { name: "Add an item" });
   await input.fill(name);
+  // Enter does nothing until the page has hydrated, which is when Add becomes enabled.
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
   await input.press("Enter");
   // Pantry adds ask for the amount first; measure that dialog too while it is open.
   await expect(page.getByRole("dialog")).toBeVisible();

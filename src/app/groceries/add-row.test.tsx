@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 
 import { AddRow } from "./add-row";
 import type { GroceryItem } from "./types";
@@ -231,4 +232,18 @@ it("has no shopping category selector and suggestions do not send a category", a
   fireEvent.click(screen.getByRole("button", { name: /oat milk/i }));
   await waitFor(() => expect(addGroceryItem).toHaveBeenCalled());
   expect(jest.mocked(addGroceryItem).mock.calls[0][0]).not.toHaveProperty("category");
+});
+
+// A slow phone shows the server-rendered field up to 1.5 s before React attaches to it.
+it("keeps text typed before the page hydrated", () => {
+  const row = <AddRow {...props} />;
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  container.innerHTML = renderToString(row);
+  container.querySelector("input")!.value = "Milk";
+
+  render(row, { container, hydrate: true });
+
+  expect(screen.getByRole("textbox", { name: "Add an item" })).toHaveValue("Milk");
+  expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
 });
