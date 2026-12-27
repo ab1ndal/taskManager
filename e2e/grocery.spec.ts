@@ -17,6 +17,8 @@ test.afterEach(async () => {
 async function addToPantry(page: Page, name: string, quantity?: string) {
   const input = page.getByRole("textbox", { name: /add an item/i });
   await input.fill(name);
+  // Enter does nothing until the page has hydrated, which is when Add becomes enabled.
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
   await input.press("Enter");
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Quantity")).toHaveValue("1");
