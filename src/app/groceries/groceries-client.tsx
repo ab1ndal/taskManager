@@ -10,6 +10,7 @@ import { AddRow } from "./add-row";
 import { categoryLabel } from "./categories";
 import { OfflineBanner } from "./offline-banner";
 import { PantryRow, ShoppingRow } from "./item-row";
+import { usePendingItems } from "./pending-taps";
 import { searchPantry } from "./search";
 import { groupByCategory, sortPantry, sortShopping, type SortMode } from "./sort";
 import type { GroceryItem } from "./types";
@@ -29,7 +30,7 @@ function chipClass(selected: boolean) {
 
 export function GroceriesClient({
   workspaceId,
-  items,
+  items: serverItems,
   view,
   today,
 }: {
@@ -38,6 +39,7 @@ export function GroceriesClient({
   view: "stock" | "buy";
   today: string;
 }) {
+  const items = usePendingItems(serverItems);
   const [purchase, setPurchase] = useState<GroceryItem | null>(null);
   const [sort, setSort] = useState<SortMode>("expiry");
   const [category, setCategory] = useState<string | null>(null);

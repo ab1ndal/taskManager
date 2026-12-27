@@ -197,6 +197,9 @@ Each item has one stock record: a quantity and an optional expiry. A purchase me
 quantities add, and the earlier of the old and new expiry is kept (a date beats no date). Quantity
 defaults to 1 whenever none is given, typed or dictated, so every pantry item has a count and a
 −/+ stepper. Reaching zero removes it from the pantry and adds it to the shopping list.
+Steps and Need show at once and save in the background, a quick run of steps as one change. A row
+stepped to zero stays until the tapping stops, so + can still correct it. A failed save puts the row
+back and says so.
 
 Adding a name in the pantry opens a dialog asking for quantity (prefilled 1), expiry (none, a
 printed date, or a category estimate) and category (the stored one for a known name). Bought and
