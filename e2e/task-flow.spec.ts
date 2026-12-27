@@ -11,6 +11,8 @@ import { cleanupUiWrites } from "./fixtures";
  * only exists on the wider projects. Callers ask for "edit this task", not "click this button".
  */
 async function openEdit(page: Page, taskTitle: string) {
+  // isVisible() answers at once, so wait for the list to replace its loading skeleton first.
+  await expect(page.getByText(taskTitle).first()).toBeVisible();
   const direct = page.getByRole("button", { name: `Edit "${taskTitle}"` });
   if (await direct.isVisible()) {
     await direct.click();

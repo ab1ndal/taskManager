@@ -60,7 +60,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/tasks");
   await expect(bucket(page)).toBeVisible();
   // Guard the premise: every assertion below is about a two-row bucket in a known order.
-  expect(await titlesInBucket(page)).toEqual([FIRST, SECOND]);
+  await expect.poll(() => titlesInBucket(page)).toEqual([FIRST, SECOND]);
 });
 
 test("a pointer drag reorders a bucket and the new order survives a reload", async ({
@@ -115,7 +115,7 @@ test("a pointer drag reorders a bucket and the new order survives a reload", asy
     .toEqual([SECOND, FIRST]);
 
   await page.reload();
-  expect(await titlesInBucket(page)).toEqual([SECOND, FIRST]);
+  await expect.poll(() => titlesInBucket(page)).toEqual([SECOND, FIRST]);
 
   // Put the fixtures back the way global setup left them.
   await keyboardMove(page, FIRST, "ArrowUp");
@@ -130,7 +130,7 @@ test("the keyboard path reorders a bucket and the new order survives a reload", 
     .toEqual([SECOND, FIRST]);
 
   await page.reload();
-  expect(await titlesInBucket(page)).toEqual([SECOND, FIRST]);
+  await expect.poll(() => titlesInBucket(page)).toEqual([SECOND, FIRST]);
 
   await keyboardMove(page, FIRST, "ArrowUp");
   await expect.poll(() => titlesInBucket(page)).toEqual([FIRST, SECOND]);

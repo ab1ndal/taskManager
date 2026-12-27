@@ -43,6 +43,8 @@ async function openTasks(page: Page) {
 }
 
 async function openEdit(page: Page, title: string) {
+  // isVisible() answers at once, so wait for the list to replace its loading skeleton first.
+  await expect(page.getByText(title).first()).toBeVisible();
   const direct = page.getByRole("button", { name: `Edit "${title}"` });
   if (await direct.isVisible()) await direct.click();
   else {
