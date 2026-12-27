@@ -82,9 +82,14 @@ ahead of the user's first tap.
 
 ### Facts for the next session
 
-- task-manager-dev is missing migrations 032-036, which `main` needs: /groceries fails against dev
-  because `grocery_lots.version` does not exist. Nothing was migrated. The benchmark strips that
-  column from reads, so grocery writes and grocery e2e cannot be trusted on dev until it is migrated.
+- task-manager-dev is at migration 036 (032-036 applied 2026-12-27; `run-grocery-lots.mjs` passes),
+  so grocery writes and grocery e2e work on dev again. The benchmark still strips
+  `grocery_lots.version` from reads; that workaround can go.
+- In flight since 2026-12-27: one agent per PR, each in `.worktrees/<track>` on its own branch from
+  `perf/server-round-trips` (`grocery-taps`, `instant-tabs`, `state-machines`, `lean-js`), plus
+  `verify-pr1` checking PR 1. Shared brief, file ownership and the e2e lock script are in
+  `.superpowers/cos/`. Agents commit locally only. To resume: `git worktree list`, then
+  `git log perf/server-round-trips..<branch>` for each.
 - Benchmark: `.superpowers/perf-bench/` (untracked). `seed.mjs`, then
   `run.mjs bench|parity|shots base=<dir> new=<dir>`, then `teardown.mjs`; `HTTP_ONLY=1` skips the tab
   timings. Paths inside point at the old scratchpad,
