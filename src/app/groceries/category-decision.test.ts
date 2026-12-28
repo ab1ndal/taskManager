@@ -57,6 +57,24 @@ it("asks Decisions with the 13 allowed choices and saves the answer", async () =
   }));
 });
 
+it.each([
+  ["below the cutoff", { confidence: 0.59 }],
+  ["missing", {}],
+])("returns no category and saves nothing when confidence is %s", async (_case, confidence) => {
+  jest.mocked(fetch).mockResolvedValueOnce(response({
+    answers: [{ type: "choice", name: "category", choice: "household", ...confidence }],
+  }));
+  await expect(categoryForUnknownName(WORKSPACE, "Zibble")).resolves.toBeNull();
+  expect(fake.tables.grocery_category_suggestions).toEqual([]);
+});
+
+it("accepts an answer exactly at the cutoff", async () => {
+  jest.mocked(fetch).mockResolvedValueOnce(response({
+    answers: [{ type: "choice", name: "category", choice: "household", confidence: 0.6 }],
+  }));
+  await expect(categoryForUnknownName(WORKSPACE, "Zibble")).resolves.toBe("household");
+});
+
 it("rejects an answer outside the category catalog", async () => {
   jest.mocked(fetch).mockResolvedValueOnce(response({
     answers: [{ type: "choice", name: "category", choice: "meat" }],
