@@ -21,7 +21,7 @@ and Vercel runtime errors. After a merge, the next PR needs its conflicts and te
 | #19 small visual defects | `fix/small-ui-defects` | merged, in production, no runtime errors |
 | #21 instant grocery taps | `perf/grocery-optimistic-taps` | merged on the owner's request |
 | #20 instant tabs | `perf/instant-tabs` | merged on the owner's request before its independent browser check, which is still running |
-| #22 stale count after a reload or lost reply | `fix/stale-grocery-count` | open at 4558730, being verified; merge on PASS |
+| #22 stale count after a reload or lost reply | `fix/stale-grocery-count` | verified, merged |
 
 Worktrees are in `.worktrees/<track>`; `verify-b`, `verify-c`, `verify-d` belong to verifiers of
 #16, #17, #18. Remove them all with `git worktree remove` once everything is merged. Shared rules
@@ -49,6 +49,10 @@ and `e2e.sh` (three parallel slots, each with its own seeded user) are in `.supe
 - Three quick Escapes in Chromium close the edit window mid-save (`dialog.tsx:61`).
 - `/api/push-subscription` answers 500 where 401 is right when the session was revoked elsewhere
   (`requireUser` throws). Nothing is written.
+- Rare: tapping Need twice and hiding the app while the first save is in flight can save the wrong
+  Need, because `saveAllTapsNow` in `pending-taps.ts` sends the second without waiting. Seen only
+  with the first request held 600 ms. Counts are not affected.
+- `instant-tabs.spec.ts:150` fails on desktop WebKit (cmd-click opens no tab); cause being checked.
 - Firefox e2e has not been run; it cannot launch from the agent sandbox.
 
 ## Pantry search + single stock row (merged to `main` 2026-10-01)
