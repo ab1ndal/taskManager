@@ -49,6 +49,11 @@ bundle at build time; a difference means a deploy happened underneath us, and it
 when no dialog is open and no text field has focus, so a reload never eats what someone is typing.
 There is always another resume.
 
+The tabs on `/tasks` and `/groceries` switch in the browser (`src/app/tasks/switch-tab.ts`), because
+both pages already hold the data for every tab. A switch therefore no longer re-reads it. `/groceries`
+polls every 20 seconds anyway; on `/tasks` a switch refreshes in the background once the list is more
+than 20 seconds old, so a partner's change appears a moment after the tab does.
+
 A stale client is not merely out of date. Server Actions encrypt their arguments with a build-derived
 key, so an old client calling one against a newer deployment fails outright. Vercel's Skew Protection
 would normally absorb that, but it requires a Pro or Enterprise plan and this project is on Hobby.

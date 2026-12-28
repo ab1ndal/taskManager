@@ -1,13 +1,14 @@
 "use client";
 
-import { useOptimistic, useState } from "react";
+import { useEffect, useOptimistic, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
 import { Briefcase, House, LayoutGrid, ListTodo, Plus, Users } from "lucide-react";
 import { ICON_SECONDARY, ICON_STROKE } from "@/components/icon";
 import { NewTaskModal } from "./new-task-modal";
 import { TabPill } from "./tab-pill";
+import { instantTabProps, switchTab } from "./switch-tab";
 import { TaskCard, EmptyState } from "@/components/task-card";
 import { CompletedSection } from "./completed-section";
 import { bucketTasks, type RawTask } from "./bucket-tasks";
@@ -18,6 +19,9 @@ import { toast } from "@/components/toaster";
 
 type WorkspaceMember = { id: string; display_name: string };
 type Workspace = { id: string; name: string; kind: string; members: WorkspaceMember[] };
+
+/** A tab switch re-reads the list behind it once it is this old, the grocery page's poll interval. */
+const STALE_AFTER_MS = 20_000;
 
 /**
  * Extracted from the component so it's testable by calling it directly with a fabricated
@@ -116,15 +120,19 @@ function SidebarLink({
   icon,
   label,
   active,
+  instant,
 }: {
   href: string;
   icon: React.ReactNode;
   label: string;
   active?: boolean;
+  instant?: boolean;
 }) {
   return (
     <Link
       href={href}
+      {...(instant && instantTabProps(href))}
+      aria-current={active ? "page" : undefined}
       className={`flex items-center gap-2 min-h-11 px-2 rounded-sm text-sm font-medium ${
         active
           ? "bg-(--color-accent-subtle) text-(--color-accent-text)"
@@ -141,20 +149,19 @@ export function TasksPageClient({
   workspaces,
   currentMemberIds,
   memberIdByWorkspaceId,
-  workspaceFilter,
-  viewFilter,
   initialTasks,
   userName,
 }: {
   workspaces: Workspace[];
   currentMemberIds: string[];
   memberIdByWorkspaceId: Record<string, string>; // drag-to-reorder, and the edit modal's workspace move
-  workspaceFilter?: string;
-  viewFilter?: string;
   initialTasks: RawTask[];
   userName?: string;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const workspaceFilter = searchParams.get("workspace");
+  const viewFilter = searchParams.get("view");
   const [modalOpen, setModalOpen] = useState(false);
   const [localTasks, setLocalTasks] = useState<RawTask[]>(initialTasks);
   const [editingTask, setEditingTask] = useState<RawTask | null>(null);
@@ -178,6 +185,16 @@ export function TasksPageClient({
     setSyncedFrom(initialTasks);
     setLocalTasks(initialTasks);
   }
+
+  // Switching used to reload the page, which is how a partner's change showed up without leaving it.
+  // Offline, a refresh would replace the app with the browser's error page (see ResumeRefresh).
+  const receivedAt = useRef(0);
+  useEffect(() => {
+    receivedAt.current = Date.now();
+  }, [initialTasks]);
+  useEffect(() => {
+    if (navigator.onLine && Date.now() - receivedAt.current > STALE_AFTER_MS) router.refresh();
+  }, [workspaceFilter, viewFilter, router]);
 
   const hasWorkspace = workspaces.length > 0;
 
@@ -229,8 +246,8 @@ export function TasksPageClient({
           <Plus size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" />
           New task
         </button>
-        <TabPill href="/tasks" label="My tasks" />
-        <TabPill href="/tasks?view=shared" label="Shared" matchKey="view" matchValue="shared" />
+        <TabPill href="/tasks" label="My tasks" instant />
+        <TabPill href="/tasks?view=shared" label="Shared" matchKey="view" matchValue="shared" instant />
         {workspaces.map((ws) => (
           <TabPill
             key={ws.id}
@@ -238,6 +255,7 @@ export function TasksPageClient({
             label={ws.name}
             matchKey="workspace"
             matchValue={ws.kind}
+            instant
           />
         ))}
       </div>
@@ -285,12 +303,14 @@ export function TasksPageClient({
           <SidebarLink
             href="/tasks"
             active={!workspaceFilter && !viewFilter}
+            instant
             icon={<ListTodo size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" />}
             label="My tasks"
           />
           <SidebarLink
             href="/tasks?view=shared"
             active={viewFilter === "shared"}
+            instant
             icon={<Users size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" />}
             label="Shared"
           />
@@ -303,6 +323,7 @@ export function TasksPageClient({
               key={ws.id}
               href={`/tasks?workspace=${ws.kind}`}
               active={workspaceFilter === ws.kind}
+              instant
               icon={
                 ws.kind === "household" ? (
                   <House size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" />
@@ -345,7 +366,7 @@ export function TasksPageClient({
           {!hasAnyTasks ? (
             <EmptyState
               variant={emptyVariant}
-              onClearFilter={emptyVariant === "no-matches" ? () => router.push("/tasks") : undefined}
+              onClearFilter={emptyVariant === "no-matches" ? () => switchTab("/tasks") : undefined}
             />
           ) : (
             <>
