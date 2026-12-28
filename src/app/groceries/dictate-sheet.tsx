@@ -1,15 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useId, useReducer, useState } from "react";
-import { LoaderCircle, Mic, Square, TriangleAlert, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useReducer, useRef, useState } from "react";
+import { Camera, LoaderCircle, Mic, Square, TriangleAlert, Trash2 } from "lucide-react";
 
 import { toast } from "@/components/toaster";
 import { GENERIC_ERROR } from "@/app/tasks/action-result";
-import { addGroceryItem } from "./actions";
-import { parseGroceryDictation } from "./dictate-actions";
+import { addGroceryItem, setNeeded } from "./actions";
+import { parseGroceryDictation, parseGroceryReceipt } from "./dictate-actions";
 import { GROCERY_CATEGORIES, isCategorySlug } from "./categories";
 import type { ReviewGroceryItem } from "./dictate-schema";
 import { INITIAL_SHEET, sheetReducer, type ReviewRow } from "./dictate-sheet-state";
+import { shrinkPhoto } from "./shrink-photo";
 import { transcribeGroceryAudio } from "./transcribe-actions";
 import { MAX_RECORDING_MS, RECORDING_BITS_PER_SECOND } from "./transcribe-schema";
 import { useAudioRecorder, type RecorderStatus } from "@/lib/use-audio-recorder";
@@ -21,8 +22,11 @@ function toRows(items: ReviewGroceryItem[]): ReviewRow[] {
 const inputClass =
   "block w-full min-w-0 min-h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base disabled:opacity-50";
 
+const entryClass =
+  "inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full border border-(--color-border) bg-(--color-surface) text-sm text-(--color-text-secondary)";
+
 /**
- * Dictation entry point for one grocery view (shopping list or pantry).
+ * Dictation and receipt-scan entry point for one grocery view (shopping list or pantry).
  *
  * Speech-to-text is a recorded clip sent to OpenAI (`transcribeGroceryAudio`), not the browser's
  * `SpeechRecognition`, which does not work in the installed iPhone app (docs/ios.md). The returned
@@ -36,6 +40,7 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
   const [sheet, dispatch] = useReducer(sheetReducer, INITIAL_SHEET);
   const { session } = sheet;
   const headingId = useId();
+  const photoInput = useRef<HTMLInputElement>(null);
 
   const onRecorded = useCallback(
     async (audio: Blob) => {
@@ -96,6 +101,43 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
     }
   }
 
+  async function scan(photo: File) {
+    dispatch({ type: "scanSent" });
+    // The reducer numbers this scan one past the closed sheet's session.
+    const scanSession = session + 1;
+    try {
+      const formData = new FormData();
+      formData.append("workspaceId", workspaceId);
+      formData.append("image", await shrinkPhoto(photo));
+      const result = await parseGroceryReceipt(formData);
+      if (!result.ok) {
+        dispatch({ type: "requestFailed", session: scanSession, error: result.error });
+      } else if (result.items.length === 0) {
+        dispatch({
+          type: "requestFailed",
+          session: scanSession,
+          error: "Couldn't find any groceries in that photo — try again closer and in good light.",
+        });
+      } else {
+        dispatch({ type: "parsed", session: scanSession, rows: toRows(result.items) });
+      }
+    } catch (error) {
+      console.error("grocery receipt scan failed", error);
+      dispatch({ type: "requestFailed", session: scanSession, error: GENERIC_ERROR });
+    }
+  }
+
+  /** The row is already in the pantry, so a failure here must not offer it for adding again. */
+  async function takeOffList(itemId: string, name: string) {
+    try {
+      const result = await setNeeded({ itemId, needed: false });
+      if (result.ok) return;
+    } catch (error) {
+      console.error("grocery receipt list update rejected", error);
+    }
+    toast(`${name} was added but is still on your shopping list`, "error");
+  }
+
   async function commit(rows: ReviewRow[]) {
     dispatch({ type: "commitSent" });
     const outcomes = await Promise.all(
@@ -111,6 +153,7 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
               : {}),
             target,
           });
+          if (result.ok && row.onList && row.name === row.existingName) await takeOffList(result.itemId, row.name);
           return { row, ok: result.ok, error: result.ok ? undefined : result.error };
         } catch (error) {
           console.error("grocery dictation commit call rejected", error);
@@ -137,18 +180,57 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
 
   if (sheet.phase === "closed") {
     return (
-      <button
-        type="button"
-        onClick={() => dispatch({ type: "opened" })}
-        className="inline-flex items-center gap-1.5 min-h-11 px-3 rounded-full border border-(--color-border) bg-(--color-surface) text-sm text-(--color-text-secondary)"
-      >
-        <Mic size={16} aria-hidden />
-        Dictate items
-      </button>
+      <>
+        <button type="button" onClick={() => dispatch({ type: "opened" })} className={entryClass}>
+          <Mic size={16} aria-hidden />
+          Dictate items
+        </button>
+        {target === "stock" && (
+          <>
+            <button type="button" onClick={() => photoInput.current?.click()} className={entryClass}>
+              <Camera size={16} aria-hidden />
+              Scan receipt
+            </button>
+            {/* No `capture`: without it iOS offers the camera and the photo library both. */}
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              hidden
+              aria-label="Receipt photo"
+              onChange={(event) => {
+                const photo = event.target.files?.[0];
+                event.target.value = "";
+                if (photo) void scan(photo);
+              }}
+            />
+          </>
+        )}
+        {sheet.error && (
+          <p role="alert" className="basis-full text-sm text-(--color-danger-text)">
+            {sheet.error}
+          </p>
+        )}
+      </>
+    );
+  }
+
+  if (sheet.phase === "scanning") {
+    return (
+      <div className="basis-full flex items-center justify-between gap-2 rounded-lg border border-(--color-border) bg-(--color-surface) p-3">
+        <p role="status" className="inline-flex items-center gap-1.5 text-sm">
+          <LoaderCircle size={16} aria-hidden className="motion-safe:animate-spin" />
+          Reading receipt…
+        </p>
+        <button type="button" onClick={cancel} className="min-h-11 px-2 text-sm text-(--color-text-secondary)">
+          Cancel
+        </button>
+      </div>
     );
   }
 
   const committing = sheet.phase === "committing";
+  const isReceipt = (sheet.phase === "reviewing" || committing) && sheet.transcript === null;
 
   return (
     <div
@@ -158,7 +240,7 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
     >
       <div className="flex items-center justify-between gap-2">
         <h2 id={headingId} className="text-sm font-medium">
-          Dictate items
+          {isReceipt ? "Review receipt" : "Dictate items"}
         </h2>
         {/* Disabled while committing: those inserts are already in flight and cannot be called
             back, and closing the sheet under them would hide any row that failed. */}
@@ -231,7 +313,14 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
                 {row.lowConfidence && (
                   <p className="flex items-start gap-1.5 text-xs text-(--color-warning-text)">
                     <TriangleAlert size={14} aria-hidden className="shrink-0 mt-0.5" />
-                    <span>Not sure about this one — heard “{row.sourceText}”</span>
+                    <span>Not sure about this one — {isReceipt ? "receipt says" : "heard"} “{row.sourceText}”</span>
+                  </p>
+                )}
+                {isReceipt && (
+                  <p className="text-xs text-(--color-text-secondary) break-words">
+                    {!row.lowConfidence && `${row.sourceText} · `}
+                    {row.name === row.existingName ? `adds to your ${row.existingName}` : "new item"}
+                    {row.name === row.existingName && row.onList && " · comes off your shopping list"}
                   </p>
                 )}
                 <div className="flex items-center gap-2">
@@ -322,14 +411,16 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => dispatch({ type: "backPressed" })}
-              disabled={committing}
-              className="min-h-11 px-3 text-sm text-(--color-text-secondary)"
-            >
-              Back
-            </button>
+            {!isReceipt && (
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "backPressed" })}
+                disabled={committing}
+                className="min-h-11 px-3 text-sm text-(--color-text-secondary)"
+              >
+                Back
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void commit(sheet.rows)}

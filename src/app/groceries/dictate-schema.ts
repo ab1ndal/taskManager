@@ -73,6 +73,9 @@ export type ReviewGroceryItem = {
   sourceText: string;
   /** Null means none was said, and the pantry falls back to the category's shelf-life estimate. */
   expiresOn: string | null;
+  /** Receipts only: the product this line was matched to, and whether it is on the shopping list. */
+  existingName?: string;
+  onList?: boolean;
 };
 
 /**

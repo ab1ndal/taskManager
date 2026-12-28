@@ -314,3 +314,39 @@ it("says dictation is unavailable without calling the model when the key is not 
   expect(generateObject).not.toHaveBeenCalled();
   expect(loggedLine()).toMatchObject({ code: "openai_key_missing" });
 });
+
+describe("parseGroceryReceipt", () => {
+  const photo = (workspaceId = WORKSPACE, type = "image/jpeg") => {
+    const formData = new FormData();
+    formData.append("workspaceId", workspaceId);
+    formData.append("image", new Blob(["jpeg"], { type }));
+    return formData;
+  };
+
+  it("matches receipt lines to this household's items in one model call", async () => {
+    fake.tables.grocery_items = [
+      { id: "g1", workspace_id: WORKSPACE, name: "Onions", category: "produce", needed: true, times_added: 3 },
+      { id: "g2", workspace_id: OTHER, name: "Secret", category: "pantry", needed: false, times_added: 9 },
+    ];
+    mockModelReply([
+      { receiptText: "RED ONION", existingItem: "Onions", name: "Onion", quantity: 1, category: "produce", confidence: 0.9 },
+    ]);
+
+    const result = await dictateActions.parseGroceryReceipt(photo());
+
+    expect(result).toMatchObject({ ok: true, items: [{ name: "Onions", existingName: "Onions", onList: true }] });
+    expect(generateObject).toHaveBeenCalledTimes(1);
+    const [text, file] = generateObject.mock.calls[0][0].messages[0].content;
+    expect(text.text).not.toContain("Secret");
+    expect(file).toMatchObject({ type: "file", mediaType: "image/jpeg" });
+  });
+
+  it.each([
+    ["a workspace the caller is not in", OTHER, "image/jpeg"],
+    ["a work workspace", WORK, "image/jpeg"],
+    ["a file that is not a JPEG", WORKSPACE, "application/pdf"],
+  ])("refuses %s without calling the model", async (_case, workspaceId, type) => {
+    expect((await dictateActions.parseGroceryReceipt(photo(workspaceId, type))).ok).toBe(false);
+    expect(generateObject).not.toHaveBeenCalled();
+  });
+});
