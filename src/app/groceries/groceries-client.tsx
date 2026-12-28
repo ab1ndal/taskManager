@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Search, X } from "lucide-react";
 
 import { TabPill } from "@/app/tasks/tab-pill";
@@ -10,6 +11,7 @@ import { AddRow } from "./add-row";
 import { categoryLabel } from "./categories";
 import { OfflineBanner } from "./offline-banner";
 import { PantryRow, ShoppingRow } from "./item-row";
+import { usePendingItems } from "./pending-taps";
 import { searchPantry } from "./search";
 import { groupByCategory, sortPantry, sortShopping, type SortMode } from "./sort";
 import type { GroceryItem } from "./types";
@@ -29,15 +31,16 @@ function chipClass(selected: boolean) {
 
 export function GroceriesClient({
   workspaceId,
-  items,
-  view,
+  items: serverItems,
   today,
 }: {
   workspaceId: string;
   items: GroceryItem[];
-  view: "stock" | "buy";
   today: string;
 }) {
+  const items = usePendingItems(serverItems);
+  // Both views come from `items`, which holds the whole household list, so switching is local.
+  const view = useSearchParams().get("view") === "stock" ? "stock" : "buy";
   const [purchase, setPurchase] = useState<GroceryItem | null>(null);
   const [sort, setSort] = useState<SortMode>("expiry");
   const [category, setCategory] = useState<string | null>(null);
@@ -86,8 +89,8 @@ export function GroceriesClient({
   return (
     <div className="mx-auto w-full max-w-2xl">
       <div className="flex gap-2 px-3 py-2 overflow-x-auto">
-        <TabPill href={`/groceries?${new URLSearchParams({ view: "buy", workspace: workspaceId })}`} label="Shopping list" matchKey="view" matchValue="buy" />
-        <TabPill href={`/groceries?${new URLSearchParams({ view: "stock", workspace: workspaceId })}`} label="Pantry" matchKey="view" matchValue="stock" />
+        <TabPill href={`/groceries?${new URLSearchParams({ view: "buy", workspace: workspaceId })}`} label="Shopping list" matchKey="view" matchValue="buy" instant />
+        <TabPill href={`/groceries?${new URLSearchParams({ view: "stock", workspace: workspaceId })}`} label="Pantry" matchKey="view" matchValue="stock" instant />
       </div>
 
       <OfflineBanner />

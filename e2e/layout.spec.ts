@@ -140,6 +140,8 @@ test("controls inside the grocery edit dialog meet the 44px touch minimum", asyn
   await page.goto("/groceries?view=stock");
   const input = page.getByRole("textbox", { name: "Add an item" });
   await input.fill(name);
+  // Enter does nothing until the page has hydrated, which is when Add becomes enabled.
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
   await input.press("Enter");
   // Pantry adds ask for the amount first; measure that dialog too while it is open.
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -208,4 +210,25 @@ test("nothing on the task row overlaps the title", async ({ page }) => {
   });
 
   expect(overlaps, `overlapping row elements: ${overlaps.join("; ")}`).toEqual([]);
+});
+
+test("icons beside wrapping text keep their size", async ({ page }) => {
+  const squashed = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("svg.lucide")].flatMap((icon) => {
+        const { width, height } = icon.getBoundingClientRect();
+        return Math.abs(width - height) > 0.5
+          ? [`${icon.getAttribute("class")} ${width.toFixed(1)}x${height}`]
+          : [];
+      })
+    );
+
+  await page.goto("/settings?tab=board");
+  await expect(page.getByText(/These columns are shared/).first()).toBeVisible();
+  expect(await squashed()).toEqual([]);
+
+  await page.goto("/board");
+  await page.getByRole("button", { name: 'More actions for "Today: take the bins out"' }).click();
+  await expect(page.getByRole("menuitem", { name: "Move to column…" })).toBeVisible();
+  expect(await squashed()).toEqual([]);
 });

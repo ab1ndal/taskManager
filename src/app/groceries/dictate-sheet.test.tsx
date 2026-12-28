@@ -379,3 +379,77 @@ describe("cancel", () => {
     expect(screen.getByRole("button", { name: /cancel/i })).toBeDisabled();
   });
 });
+
+describe("one phase at a time", () => {
+  type ParseReply = Awaited<ReturnType<typeof parseGroceryDictation>>;
+  const milk = {
+    ok: true,
+    items: [
+      { name: "Milk", quantity: null, category: "dairy", confidence: 0.95, lowConfidence: false, sourceText: "milk", expiresOn: null },
+    ],
+  } satisfies ParseReply;
+  let replies: ((value: ParseReply) => void)[];
+
+  beforeEach(() => {
+    recorder.isSupported = true;
+    replies = [];
+    jest.mocked(parseGroceryDictation).mockImplementation(() => new Promise((resolve) => replies.push(resolve)));
+  });
+
+  function typeAndParse(text: string) {
+    fireEvent.change(screen.getByLabelText(/dictated grocery list/i), { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: /^parse$/i }));
+  }
+
+  it("cannot start recording during a parse, whose review screen has no Stop button", async () => {
+    render(<DictateSheet workspaceId={WORKSPACE} target="list" />);
+    open();
+    typeAndParse("milk");
+
+    fireEvent.click(screen.getByRole("button", { name: /^record$/i }));
+    expect(recorder.start).not.toHaveBeenCalled();
+
+    await act(async () => replies[0]({ ok: false, error: "Something went wrong" }));
+    fireEvent.click(screen.getByRole("button", { name: /^record$/i }));
+    expect(recorder.start).toHaveBeenCalled();
+  });
+
+  it("can parse again straight after Cancel, without waiting for the abandoned request", async () => {
+    render(<DictateSheet workspaceId={WORKSPACE} target="list" />);
+    open();
+    typeAndParse("milk");
+    fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
+
+    open();
+    typeAndParse("eggs");
+    expect(parseGroceryDictation).toHaveBeenCalledTimes(2);
+
+    // The abandoned reply lands while the new parse is running, and must not be taken for its answer.
+    await act(async () => replies[0](milk));
+    expect(screen.queryByLabelText(/item name/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /parsing/i })).toBeDisabled();
+
+    await act(async () => replies[1]({ ...milk, items: [{ ...milk.items[0], name: "Eggs" }] }));
+    expect(screen.getByLabelText(/item name/i)).toHaveValue("Eggs");
+  });
+
+  it("holds the rows still while they are being added, since that is what was sent", async () => {
+    let added: (value: Awaited<ReturnType<typeof addGroceryItem>>) => void = () => {};
+    jest.mocked(addGroceryItem).mockReturnValue(new Promise((resolve) => (added = resolve)));
+    render(<DictateSheet workspaceId={WORKSPACE} target="list" />);
+    open();
+    typeAndParse("milk");
+    await act(async () => replies[0](milk));
+
+    fireEvent.click(screen.getByRole("button", { name: /add 1 item/i }));
+    fireEvent.click(screen.getByRole("button", { name: /remove milk/i }));
+
+    // Removing the only row used to fall back to the compose screen, Record button and all, while
+    // the insert was still in flight; its success then cancelled whatever had been recorded.
+    expect(screen.queryByLabelText(/dictated grocery list/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/item name/i)).toBeDisabled();
+
+    await act(async () => added({ ok: true, itemId: "g9" }));
+    expect(screen.getByRole("button", { name: /dictate items/i })).toBeInTheDocument();
+  });
+});

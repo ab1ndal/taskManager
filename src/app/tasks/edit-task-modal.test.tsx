@@ -150,6 +150,30 @@ describe("EditTaskModal", () => {
     expect(mock).not.toHaveBeenCalled();
   });
 
+  it("never saves one task's fields under another task's id when it is pointed at a new task", async () => {
+    jest.mocked(updateTask).mockResolvedValue({ ok: true });
+    const next: RawTask = {
+      ...mockTask,
+      id: "c0000000-0000-4000-8000-000000000002",
+      title: "Buy paint",
+      description: "Two litres",
+      due_at: null,
+    };
+    const props = { open: true, workspaces: [mockWs], memberIdByWorkspaceId, onClose: () => {} };
+    const { rerender } = render(<EditTaskModal {...props} task={mockTask} />);
+    rerender(<EditTaskModal {...props} task={next} />);
+
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+
+    await waitFor(() =>
+      expect(updateTask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          taskId: next.id, title: "Buy paint", description: "Two litres", dueAt: undefined,
+        })
+      )
+    );
+  });
+
   it("does not render when open is false", () => {
     render(
       <EditTaskModal open={false} task={mockTask} workspaces={[mockWs]} memberIdByWorkspaceId={memberIdByWorkspaceId} onClose={() => {}} />
@@ -809,6 +833,29 @@ describe("EditTaskModal — recurrence", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save the schedule");
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("cannot be dismissed while its schedule is still being saved", async () => {
+    // Dismissed here, the save's own onClose would land later, on whichever task was opened next,
+    // and a failed schedule would have nowhere to show its error.
+    let finish: (result: { ok: true }) => void = () => {};
+    jest.mocked(updateTask).mockResolvedValue({ ok: true });
+    jest.mocked(setTaskRecurrence).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const onClose = jest.fn();
+    render(
+      <EditTaskModal open task={mockTask} workspaces={[mockWs]} memberIdByWorkspaceId={memberIdByWorkspaceId} onClose={onClose} />
+    );
+    await userEvent.click(screen.getByLabelText("Repeats"));
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() => expect(setTaskRecurrence).toHaveBeenCalled());
+
+    // What a browser does for Escape: a cancelable `cancel`, then `close` unless it was prevented.
+    const dialog = screen.getByRole("dialog");
+    if (fireEvent(dialog, new Event("cancel", { cancelable: true }))) fireEvent(dialog, new Event("close"));
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => finish({ ok: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("does not call setTaskRecurrence when the task has no schedule and Repeats stays off", async () => {

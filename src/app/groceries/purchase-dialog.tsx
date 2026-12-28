@@ -4,6 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { Dialog } from "@/components/dialog";
 import { GENERIC_ERROR } from "@/app/tasks/action-result";
 import { markBought } from "./actions";
+import { saveTaps } from "./pending-taps";
 import { markBoughtSchema } from "./schemas";
 import { StockFields, type ExpiryMode } from "./stock-fields";
 import type { GroceryItem } from "./types";
@@ -34,6 +35,8 @@ export function PurchaseDialog({ item, onClose, onlyIfNeeded = false }: {
     setError(null);
     startTransition(async () => {
       try {
+        // Bought is ignored unless the item is needed, so a Need tap has to land first.
+        if (!(await saveTaps(item.id))) { setError(GENERIC_ERROR); return; }
         const result = await markBought(parsed.data);
         if (result.ok) onClose();
         else setError(result.error);

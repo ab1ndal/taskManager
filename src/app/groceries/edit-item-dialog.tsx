@@ -5,6 +5,7 @@ import { Dialog } from "@/components/dialog";
 import { GENERIC_ERROR } from "@/app/tasks/action-result";
 import { editItem, editLot } from "./actions";
 import { estimatedExpiry, GROCERY_CATEGORIES, isCategorySlug } from "./categories";
+import { saveTaps } from "./pending-taps";
 import { editItemSchema, editLotSchema } from "./schemas";
 import { StockFields, type ExpiryMode } from "./stock-fields";
 import type { GroceryItem } from "./types";
@@ -29,7 +30,7 @@ export function EditItemDialog({ item, onClose, shopping = false }: { item: Groc
   const lotId = shopping ? null : item.lotId;
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const control = "block w-full min-w-0 h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base";
+  const control = "mt-1.5 block w-full min-w-0 h-11 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 text-base";
 
   return (
     <Dialog open onClose={onClose} dismissible={!pending} ariaLabelledBy={titleId} initialFocusSelector="input">
@@ -57,6 +58,8 @@ export function EditItemDialog({ item, onClose, shopping = false }: { item: Groc
         setError(null);
         startTransition(async () => {
           try {
+            // `opened.version` counts taps made before the dialog opened, so they have to land first.
+            if (!(await saveTaps(item.id))) { setError(GENERIC_ERROR); return; }
             const result = await editItem(parsed.data);
             if (!result.ok) { setError(result.error); return; }
             if (stock?.success) {

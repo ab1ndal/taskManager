@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod";
 
 /**
  * Upload contract for the grocery dictation mic (docs/product.md § Updates and Speech to Text).

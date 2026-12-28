@@ -612,3 +612,45 @@ describe("NewTaskModal — recurrence payload", () => {
     resolveServer({ ok: true, subtaskErrors: 0, recurrenceFailed: false });
   });
 });
+
+// ─── Reopening ───────────────────────────────────────────────────────────────
+
+/** /tasks keeps this modal mounted while it is closed, so what it holds outlives each opening. */
+describe("NewTaskModal — closed and reopened", () => {
+  const modal = (open: boolean) => (
+    <NewTaskModal
+      open={open}
+      onClose={jest.fn()}
+      workspaces={workspaces}
+      currentMemberIds={["b0000000-0000-4000-8000-000000000001"]}
+    />
+  );
+
+  it("takes a second task while the first is still being saved", () => {
+    (createTaskWithSubtasks as jest.Mock).mockReturnValue(new Promise(() => {}));
+    const { rerender } = render(modal(true));
+    fireEvent.change(screen.getByPlaceholderText(/task title/i), { target: { value: "Buy milk" } });
+    fireEvent.click(screen.getByRole("button", { name: /add task/i }));
+
+    rerender(modal(false));
+    rerender(modal(true));
+
+    expect(screen.getByPlaceholderText(/task title/i)).toBeEnabled();
+    fireEvent.change(screen.getByPlaceholderText(/task title/i), { target: { value: "Buy eggs" } });
+    expect(screen.getByRole("button", { name: "Add task" })).toBeEnabled();
+  });
+
+  it("lets go of the microphone when it is closed without saving", () => {
+    const stop = jest.fn();
+    const speech = window as unknown as { SpeechRecognition?: unknown };
+    speech.SpeechRecognition = jest.fn(() => ({ start: jest.fn(), stop }));
+    const { rerender } = render(modal(true));
+    fireEvent.click(screen.getAllByRole("button", { name: /dictate/i })[0]);
+    expect(stop).not.toHaveBeenCalled();
+
+    rerender(modal(false));
+
+    expect(stop).toHaveBeenCalled();
+    delete speech.SpeechRecognition;
+  });
+});

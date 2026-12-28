@@ -8,8 +8,9 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RowMenu } from "@/components/row-menu";
 import { toast } from "@/components/toaster";
 import { GENERIC_ERROR, type ActionResult } from "@/app/tasks/action-result";
-import { adjustQuantity, discardLot, extendLot, finishItem, forgetItem, setNeeded } from "./actions";
+import { discardLot, extendLot, finishItem, forgetItem } from "./actions";
 import { addDays, categoryLabel, formatExpiry, shelfLifeDays } from "./categories";
+import { saveTaps, tapNeeded, tapQuantity } from "./pending-taps";
 import { isExpired } from "./sort";
 import { PurchaseDialog } from "./purchase-dialog";
 import { EditItemDialog } from "./edit-item-dialog";
@@ -23,13 +24,20 @@ import type { GroceryItem } from "./types";
  * A rejected `work()` (dropped connection, mid-flight navigation, a server crash) used to be
  * unhandled — no toast, no state change, no log. The try/catch below gives it the same toast a
  * returned `{ ok: false }` gets, and still logs the real error for diagnosis.
+ *
+ * Taps still waiting to be saved go first. When they fail, `work` is dropped: it was chosen looking
+ * at a row that is about to change back, and the failure has already been reported.
+ *
+ * `pending` therefore means "an action that may remove this row is running", never "a tap is being
+ * saved", which is why it can disable the stepper without slowing it down.
  */
-function useActionCall() {
+function useActionCall(itemId: string) {
   const [pending, startTransition] = useTransition();
 
   const call = (work: () => Promise<ActionResult>) =>
     startTransition(async () => {
       try {
+        if (!(await saveTaps(itemId))) return;
         const result = await work();
         if (!result.ok) toast(result.error, "error");
       } catch (error) {
@@ -40,6 +48,8 @@ function useActionCall() {
 
   return { pending, call };
 }
+
+type RowDialog = "edit" | "purchase" | "forget";
 
 /**
  * Forget is the one grocery action with no way back: it deletes the row, its stock and the name
@@ -91,10 +101,8 @@ function ExpiryLine({ item, today }: { item: GroceryItem; today: string }) {
 }
 
 export function PantryRow({ item, today }: { item: GroceryItem; today: string }) {
-  const { pending, call } = useActionCall();
-  const [editing, setEditing] = useState(false);
-  const [purchasing, setPurchasing] = useState(false);
-  const [forgetting, setForgetting] = useState(false);
+  const { pending, call } = useActionCall(item.id);
+  const [dialog, setDialog] = useState<RowDialog | null>(null);
   const { lotId } = item;
   const expired = isExpired(item.expiresOn, today);
 
@@ -116,7 +124,7 @@ export function PantryRow({ item, today }: { item: GroceryItem; today: string })
                 type="button"
                 aria-label={`One fewer ${item.name}`}
                 disabled={pending}
-                onClick={() => call(() => adjustQuantity({ itemId: item.id, delta: -1 }))}
+                onClick={() => tapQuantity(item, -1)}
                 className="inline-flex items-center justify-center size-11 rounded-full text-(--color-text-secondary)"
               >
                 <Minus size={ICON_SECONDARY} strokeWidth={ICON_STROKE} />
@@ -126,7 +134,7 @@ export function PantryRow({ item, today }: { item: GroceryItem; today: string })
                 type="button"
                 aria-label={`One more ${item.name}`}
                 disabled={pending}
-                onClick={() => call(() => adjustQuantity({ itemId: item.id, delta: 1 }))}
+                onClick={() => tapQuantity(item, 1)}
                 className="inline-flex items-center justify-center size-11 rounded-full text-(--color-text-secondary)"
               >
                 <Plus size={ICON_SECONDARY} strokeWidth={ICON_STROKE} />
@@ -166,7 +174,7 @@ export function PantryRow({ item, today }: { item: GroceryItem; today: string })
         type="button"
         aria-pressed={item.needed}
         disabled={pending}
-        onClick={() => call(() => setNeeded({ itemId: item.id, needed: !item.needed }))}
+        onClick={() => tapNeeded(item, !item.needed)}
         className={`shrink-0 inline-flex items-center min-h-11 px-3 rounded-full text-xs font-medium ${
           item.needed
             ? "bg-(--color-accent) text-(--color-text-on-accent)"
@@ -179,8 +187,8 @@ export function PantryRow({ item, today }: { item: GroceryItem; today: string })
       <RowMenu
         label={`Actions for ${item.name}`}
         items={[
-          { label: "Record purchase", onSelect: () => setPurchasing(true), icon: <Plus size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" /> },
-          { label: "Edit item", onSelect: () => setEditing(true), icon: <Pencil size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" /> },
+          { label: "Record purchase", onSelect: () => setDialog("purchase"), icon: <Plus size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" /> },
+          { label: "Edit item", onSelect: () => setDialog("edit"), icon: <Pencil size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" /> },
           {
             label: "Finished — add to list",
             onSelect: () => call(() => finishItem({ itemId: item.id, keepOnList: true })),
@@ -193,30 +201,29 @@ export function PantryRow({ item, today }: { item: GroceryItem; today: string })
           },
           {
             label: "Forget this item",
-            onSelect: () => setForgetting(true),
+            onSelect: () => setDialog("forget"),
             icon: <Trash2 size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" />,
             danger: true,
           },
         ]}
       />
       </div>
-      {forgetting && (
+      {dialog === "forget" && (
         <ForgetConfirm
           item={item}
-          onCancel={() => setForgetting(false)}
-          onConfirm={() => { setForgetting(false); call(() => forgetItem({ itemId: item.id })); }}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => { setDialog(null); call(() => forgetItem({ itemId: item.id })); }}
         />
       )}
-      {purchasing && <PurchaseDialog item={item} onClose={() => setPurchasing(false)} />}
-      {editing && <EditItemDialog item={item} onClose={() => setEditing(false)} />}
+      {dialog === "purchase" && <PurchaseDialog item={item} onClose={() => setDialog(null)} />}
+      {dialog === "edit" && <EditItemDialog item={item} onClose={() => setDialog(null)} />}
     </li>
   );
 }
 
 export function ShoppingRow({ item, onPurchase }: { item: GroceryItem; onPurchase: (item: GroceryItem) => void }) {
-  const { pending, call } = useActionCall();
-  const [editing, setEditing] = useState(false);
-  const [forgetting, setForgetting] = useState(false);
+  const { pending, call } = useActionCall(item.id);
+  const [dialog, setDialog] = useState<Exclude<RowDialog, "purchase"> | null>(null);
 
   return (
     <li className="border-b border-(--color-border)">
@@ -250,27 +257,27 @@ export function ShoppingRow({ item, onPurchase }: { item: GroceryItem; onPurchas
         <RowMenu
           label={`Actions for ${item.name}`}
           items={[
-            { label: "Edit item", onSelect: () => setEditing(true), icon: <Pencil size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" /> },
+            { label: "Edit item", onSelect: () => setDialog("edit"), icon: <Pencil size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" /> },
             {
               label: "Remove from list",
-              onSelect: () => call(() => setNeeded({ itemId: item.id, needed: false })),
+              onSelect: () => tapNeeded(item, false),
               icon: <X size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" />,
             },
             {
               label: "Forget this item",
-              onSelect: () => setForgetting(true),
+              onSelect: () => setDialog("forget"),
               icon: <Trash2 size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" />,
               danger: true,
             },
           ]}
         />
       </div>
-      {editing && <EditItemDialog shopping item={item} onClose={() => setEditing(false)} />}
-      {forgetting && (
+      {dialog === "edit" && <EditItemDialog shopping item={item} onClose={() => setDialog(null)} />}
+      {dialog === "forget" && (
         <ForgetConfirm
           item={item}
-          onCancel={() => setForgetting(false)}
-          onConfirm={() => { setForgetting(false); call(() => forgetItem({ itemId: item.id })); }}
+          onCancel={() => setDialog(null)}
+          onConfirm={() => { setDialog(null); call(() => forgetItem({ itemId: item.id })); }}
         />
       )}
     </li>

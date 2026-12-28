@@ -3,8 +3,6 @@ import type { RawTask } from "./bucket-tasks";
 import { TasksPageClient } from "./tasks-page-client";
 import { toLocalInputValue } from "./recurrence-time";
 
-type SearchParams = Promise<{ workspace?: string; view?: string }>;
-
 // The Supabase client is untyped, so the shapes the two selects below ask for are written out.
 type MemberRow = {
   id: string;
@@ -36,13 +34,8 @@ type AssignmentRow = {
   };
 };
 
-export default async function TasksPage({
-  searchParams,
-}: {
-  searchParams: SearchParams;
-}) {
-  const { workspace: workspaceFilter, view: viewFilter } = await searchParams;
-
+/** Loads every tab's tasks. The client filters them by the URL, so switching tabs needs no request. */
+export default async function TasksPage() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -143,8 +136,6 @@ export default async function TasksPage({
       workspaces={myWorkspaces}
       currentMemberIds={myMemberIds}
       memberIdByWorkspaceId={memberIdByWorkspaceId}
-      workspaceFilter={workspaceFilter}
-      viewFilter={viewFilter}
       initialTasks={rawTasks}
       userName={name}
     />

@@ -119,6 +119,7 @@ it("rejects unauthorized item and workspace writes", async () => {
   fake.tables.grocery_items![0].workspace_id = OTHER;
   for (const result of [
     await actions.markBought({ itemId: ITEM }),
+    await actions.adjustQuantity({ itemId: ITEM, delta: 1 }),
     await actions.setNeeded({ itemId: ITEM, needed: true }),
     await actions.forgetItem({ itemId: ITEM }),
     await actions.editItem({ itemId: ITEM, name: "Renamed" }),

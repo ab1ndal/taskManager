@@ -24,7 +24,8 @@ const COLUMNS = 5;
  * (blue/cyan, orange/brown) sit close enough in hue that a colour-only "which one is picked" signal
  * would fail a colour-vision-deficient user. The glyph's own colour follows the slug's `-light`
  * suffix (the actual luminance split baked into the palette — see colors.ts) rather than a single
- * hard-coded white, which would go invisible on the light half of the palette.
+ * hard-coded white, which would go invisible on the light half of the palette. In dark mode every
+ * slug maps to a light tone, so the glyph is dark on all of them.
  */
 export function ColorPicker({
   value,
@@ -173,7 +174,7 @@ export function ColorPicker({
                     className={
                       isLight
                         ? "text-black/80"
-                        : "text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]"
+                        : "text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)] dark:text-black/80 dark:drop-shadow-none"
                     }
                   />
                 )}

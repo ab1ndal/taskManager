@@ -76,7 +76,7 @@ export function WorkspaceCard({ workspace, initialJoined }: WorkspaceCardProps) 
             {kindLabel}
           </span>
           <span className="text-xs text-(--color-text-muted)">
-            {workspace.member_count} members
+            {workspace.member_count} {workspace.member_count === 1 ? "member" : "members"}
           </span>
         </div>
       </div>
@@ -95,7 +95,7 @@ export function WorkspaceCard({ workspace, initialJoined }: WorkspaceCardProps) 
           <button
             onClick={() => setLeaveConfirmOpen(true)}
             disabled={isPending}
-            className="inline-flex items-center min-h-11 text-2xs font-semibold px-3 py-1 rounded-full transition-colors duration-150 disabled:opacity-50 disabled:pointer-events-none text-(--color-text-secondary) hover:bg-(--color-danger-surface) hover:text-(--color-danger-text)"
+            className="inline-flex items-center min-h-11 text-2xs font-semibold px-3 py-1 rounded-sm transition-colors duration-150 disabled:opacity-50 disabled:pointer-events-none text-(--color-text-secondary) hover:bg-(--color-danger-surface) hover:text-(--color-danger-text)"
           >
             {isPending ? "Leaving…" : "Leave"}
           </button>
@@ -104,7 +104,7 @@ export function WorkspaceCard({ workspace, initialJoined }: WorkspaceCardProps) 
         <button
           onClick={handleJoin}
           disabled={isPending}
-          className="shrink-0 inline-flex items-center min-h-11 text-2xs font-semibold px-3 py-1 rounded-full bg-(--color-accent-subtle) text-(--color-accent-text) hover:bg-(--color-accent) hover:text-(--color-text-on-accent) disabled:opacity-50 disabled:pointer-events-none transition-opacity duration-100"
+          className="shrink-0 inline-flex items-center min-h-11 text-sm font-semibold px-4 py-2 rounded-sm bg-(--color-accent-subtle) text-(--color-accent-text) hover:bg-(--color-accent) hover:text-(--color-text-on-accent) disabled:opacity-50 disabled:pointer-events-none transition-opacity duration-100"
         >
           {isPending ? "Joining…" : "Join"}
         </button>
