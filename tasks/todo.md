@@ -19,8 +19,9 @@ and Vercel runtime errors. After a merge, the next PR needs its conflicts and te
 | #17 implicit state machines | `fix/implicit-state-machines` | verified, merged |
 | #18 about 100 KB less JS | `perf/less-javascript` | verified, merged |
 | #19 small visual defects | `fix/small-ui-defects` | merged, in production, no runtime errors |
-| #21 instant grocery taps | `perf/grocery-optimistic-taps` | open, being verified at 51be93a in `verify-e` |
-| #20 instant tabs | `perf/instant-tabs` | rebased locally on #21 as 62ee9eb, checks pass, not pushed yet; same verifier checks it after #21. Merge after #21 |
+| #21 instant grocery taps | `perf/grocery-optimistic-taps` | merged on the owner's request |
+| #20 instant tabs | `perf/instant-tabs` | merged on the owner's request before its independent browser check, which is still running |
+| #22 stale count after a reload or lost reply | `fix/stale-grocery-count` | open at 4558730, being verified; merge on PASS |
 
 Worktrees are in `.worktrees/<track>`; `verify-b`, `verify-c`, `verify-d` belong to verifiers of
 #16, #17, #18. Remove them all with `git worktree remove` once everything is merged. Shared rules
