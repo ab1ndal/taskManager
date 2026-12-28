@@ -644,3 +644,12 @@ use the local check.
 
 **Learned:** 2026-12-27. The board tests replaced the edit modal with a stub, which hid that saving
 card B could store card A's fields.
+
+
+## L32 — A save shown as done must outlive the page
+
+**Learned:** 2026-12-27, instant grocery taps.
+
+Browsers cancel a server action's request on reload, so a tap already shown as saved was lost. Use a
+route with `fetch(..., { keepalive: true })`. The next page can still read the old rows before that
+save commits, and a lost reply does not mean a failed write: re-read soon in both cases.

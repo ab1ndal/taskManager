@@ -1,6 +1,6 @@
 # Open work
 
-## Speed, state bugs and UX for iPhone and desktop (started 2026-12-27) — RESUME HERE
+## Speed, state bugs and UX for iPhone and desktop (started 2026-12-27) — SHIPPED 2026-12-27
 
 What the owner asked for, in their words: find optimization and latency improvements using pstack
 skills; "optimize the app for iphone and for desktop applications"; "Merge PRs as they are
@@ -23,9 +23,13 @@ and Vercel runtime errors. After a merge, the next PR needs its conflicts and te
 | #20 instant tabs | `perf/instant-tabs` | merged on the owner's request before its independent browser check, which is still running |
 | #22 stale count after a reload or lost reply | `fix/stale-grocery-count` | verified, merged |
 
-Worktrees are in `.worktrees/<track>`; `verify-b`, `verify-c`, `verify-d` belong to verifiers of
-#16, #17, #18. Remove them all with `git worktree remove` once everything is merged. Shared rules
-and `e2e.sh` (three parallel slots, each with its own seeded user) are in `.superpowers/cos/`.
+All merged and in production. Shared agent rules and `e2e.sh` (three parallel slots, each with its own
+seeded user) are in `.superpowers/cos/`, untracked.
+
+- [ ] Owner: try grocery taps on the installed iPhone; only simulated phones were tested.
+- [ ] Owner: check the OpenAI balance (see below).
+- [ ] Not tested: which workspace a new task defaults to after an instant tab switch, for someone with
+      several workspaces. The seeded user has one.
 
 ### For the owner to decide
 
@@ -37,8 +41,6 @@ and `e2e.sh` (three parallel slots, each with its own seeded user) are in `.supe
 ### Known and not fixed
 
 - `/login` probably ignores text entered before hydration, as the grocery field did. From reading.
-- The iPhone subtasks screenshot fails at random: seeded subtasks share `created_at`. Give them
-  distinct times in `e2e/fixtures.ts`.
 - `recurring.spec` can lose a race with another parallel run, because `run_due_recurrences` is global.
 - The local OpenAI key is out of credit (429), so category suggestions fail in dev. Check production.
 - From reading only: `/tasks` drag does not handle a dropped connection; switching Stock/List with
@@ -52,7 +54,6 @@ and `e2e.sh` (three parallel slots, each with its own seeded user) are in `.supe
 - Rare: tapping Need twice and hiding the app while the first save is in flight can save the wrong
   Need, because `saveAllTapsNow` in `pending-taps.ts` sends the second without waiting. Seen only
   with the first request held 600 ms. Counts are not affected.
-- `instant-tabs.spec.ts:150` fails on desktop WebKit (cmd-click opens no tab); cause being checked.
 - Firefox e2e has not been run; it cannot launch from the agent sandbox.
 
 ## Pantry search + single stock row (merged to `main` 2026-10-01)
