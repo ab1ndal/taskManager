@@ -17,7 +17,7 @@ and Vercel runtime errors. After a merge, the next PR needs its conflicts and te
 | #15 server round trips | `perf/server-round-trips` | merged, in production, no runtime errors |
 | #16 text typed before hydration | `fix/typed-before-hydration` | verified, merged |
 | #17 implicit state machines | `fix/implicit-state-machines` | verified, merged |
-| #18 about 100 KB less JS | `perf/less-javascript` | open, being verified (two new public routes) |
+| #18 about 100 KB less JS | `perf/less-javascript` | verified, merged |
 | #19 small visual defects | `fix/small-ui-defects` | merged, in production, no runtime errors |
 | #21 instant grocery taps | `perf/grocery-optimistic-taps` | open, being verified at 51be93a in `verify-e` |
 | #20 instant tabs | `perf/instant-tabs` | rebased locally on #21 as 62ee9eb, checks pass, not pushed yet; same verifier checks it after #21. Merge after #21 |
@@ -46,6 +46,8 @@ and `e2e.sh` (three parallel slots, each with its own seeded user) are in `.supe
   creating a task on /tasks (`new-task-modal.tsx:192`) show the error page; saving an edit on the
   board shows no error (`edit-task-modal.tsx:412`).
 - Three quick Escapes in Chromium close the edit window mid-save (`dialog.tsx:61`).
+- `/api/push-subscription` answers 500 where 401 is right when the session was revoked elsewhere
+  (`requireUser` throws). Nothing is written.
 - Firefox e2e has not been run; it cannot launch from the agent sandbox.
 
 ## Pantry search + single stock row (merged to `main` 2026-10-01)
