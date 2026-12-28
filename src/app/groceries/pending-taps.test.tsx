@@ -69,6 +69,7 @@ const settle = (work: () => void) => act(async () => { work(); });
 beforeEach(() => {
   jest.resetAllMocks();
   jest.useFakeTimers();
+  sessionStorage.clear();
   for (const action of [extendLot, editItem, editLot, finishItem, markBought]) {
     jest.mocked(action as jest.Mock).mockResolvedValue({ ok: true, itemId: "x" });
   }
@@ -335,6 +336,45 @@ describe("leaving before a burst is sent", () => {
     expect(request).toHaveBeenCalledTimes(2);
     expect(count()).toBe("8");
     visibility.mockRestore();
+  });
+});
+
+describe("finding out what the server really holds", () => {
+  it("re-reads the list once the connection is back after a reply was lost", async () => {
+    const item = newItem();
+    render(<Lists items={[item]} />);
+    request.mockRejectedValueOnce(new Error("connection lost")).mockRejectedValueOnce(new Error("still offline"));
+
+    plus();
+    await quiet();
+    await quiet(1_000);
+    expect(refresh).not.toHaveBeenCalled();
+
+    await quiet(3_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-reads the list after a reload that a save may still be racing", async () => {
+    const item = newItem();
+    const { unmount } = render(<Lists items={[item]} />);
+    plus();
+    jest.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    jest.restoreAllMocks();
+    request.mockResolvedValue(reply(ok));
+    unmount();
+    await quiet(0);
+    refresh.mockClear();
+
+    render(<Lists items={[item]} />);
+    await quiet(1_000);
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("does not re-read the list on an ordinary visit", async () => {
+    render(<Lists items={[newItem()]} />);
+    await quiet(5_000);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 

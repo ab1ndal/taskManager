@@ -44,6 +44,11 @@ export const TAP_QUIET_MS = 400;
 const MAX_DELTA = 99;
 const MAX_QUANTITY = 999;
 
+/** When to re-read the list after a save whose outcome this page cannot see. */
+const RECHECK_MS = [1_000, 4_000];
+/** Set when the page is hidden with taps on their way, for the page a reload brings up next. */
+const LEFT_WITH_TAPS_KEY = "grocery-taps-left-at";
+
 const NO_ENTRIES: Entries = new Map();
 let entries: Entries = NO_ENTRIES;
 let latestProps: readonly GroceryItem[] | null = null;
@@ -146,6 +151,20 @@ export function tapNeeded(item: GroceryItem, needed: boolean) {
   });
 }
 
+/**
+ * Re-reads the list soon, for when the server may hold more than the page shows. Each attempt first
+ * proves the connection with a request that is free to fail: a failed refresh makes Next leave the
+ * page. If every attempt fails, the foreground poll and the `online` refresh are left.
+ */
+function recheck(): () => void {
+  const attempts = RECHECK_MS.map((delay) =>
+    setTimeout(() => {
+      fetch("/api/build-id", { cache: "no-store" }).then(() => refreshPage?.(), () => {});
+    }, delay)
+  );
+  return () => attempts.forEach(clearTimeout);
+}
+
 async function postTaps(id: string, taps: readonly Tap[]): Promise<ActionResult> {
   try {
     const response = await fetch("/api/grocery-taps", {
@@ -159,9 +178,9 @@ async function postTaps(id: string, taps: readonly Tap[]): Promise<ActionResult>
     refreshPage?.();
     return result;
   } catch (error) {
-    // No refresh here: after a dropped connection its own failure makes Next leave the page. The
-    // foreground poll and the `online` refresh bring the server's row back instead.
+    // The save may have landed with only its reply lost, so the row now shown can be out of date.
     console.error("grocery taps rejected", error);
+    recheck();
     return { ok: false, error: GENERIC_ERROR };
   }
 }
@@ -213,6 +232,9 @@ export function saveTaps(id: string): Promise<boolean> {
  * the app can count on. There is no waiting for a save that is already running.
  */
 function saveAllTapsNow() {
+  if ([...entries.values()].some((entry) => entry.saved < entry.taps.length)) {
+    sessionStorage.setItem(LEFT_WITH_TAPS_KEY, String(Date.now()));
+  }
   for (const id of [...entries.keys()]) {
     clearTimer(id);
     const both = Promise.all([saving.get(id) ?? true, sendUnsent(id)]);
@@ -246,6 +268,14 @@ export function usePendingItems(serverItems: GroceryItem[]): GroceryItem[] {
       refreshPage = null;
     };
   }, [router]);
+
+  // A reload reads its rows while the last page's save may still be running, and nothing in this
+  // page knows about those taps.
+  useEffect(() => {
+    const leftAt = Number(sessionStorage.getItem(LEFT_WITH_TAPS_KEY));
+    sessionStorage.removeItem(LEFT_WITH_TAPS_KEY);
+    if (Date.now() - leftAt < 10_000) return recheck();
+  }, []);
 
   useEffect(() => {
     const onVisibilityChange = () => {
