@@ -6,6 +6,12 @@ import { mapOpenAiTimeout, openAiHttpError, OPENAI_TIMEOUT_MS, requireOpenAiKey 
 
 const DECISIONS_URL = "https://api.openai.com/v1/decisions";
 
+/**
+ * Below this the model is guessing: live probes put nori in household at 0.39 and seitan in dals at
+ * 0.42, while its good answers scored 0.85 and up. A starting point from five items, not a tuned value.
+ */
+const MIN_CONFIDENCE = 0.6;
+
 const CHOICE_DESCRIPTIONS: Record<CategorySlug, string> = {
   produce: "Fresh fruits, vegetables, and herbs.",
   dairy: "Milk, yogurt, cheese, paneer, eggs, tofu, and refrigerated substitutes.",
@@ -25,6 +31,7 @@ const CHOICE_DESCRIPTIONS: Record<CategorySlug, string> = {
 /**
  * Category suggestion order: deterministic local vocabulary, a saved model answer, then one typed
  * Decisions API choice. A saved answer means the same normalized name is never sent twice.
+ * Null means the model was unsure; that is not saved, and the caller falls back to pantry.
  */
 export async function categoryForUnknownName(
   workspaceId: string,
@@ -45,6 +52,7 @@ export async function categoryForUnknownName(
   if (saved && isCategorySlug(String(saved.category))) return saved.category as CategorySlug;
 
   const category = await requestCategoryDecision(name);
+  if (category === null) return null;
   const { error: saveError } = await admin.from("grocery_category_suggestions").insert({
     workspace_id: workspaceId,
     normalized_name: normalizedName,
@@ -55,7 +63,7 @@ export async function categoryForUnknownName(
   return category;
 }
 
-async function requestCategoryDecision(name: string): Promise<CategorySlug> {
+async function requestCategoryDecision(name: string): Promise<CategorySlug | null> {
   const timeout = AbortSignal.timeout(OPENAI_TIMEOUT_MS);
   try {
     const response = await fetch(DECISIONS_URL, {
@@ -80,12 +88,15 @@ async function requestCategoryDecision(name: string): Promise<CategorySlug> {
       signal: timeout,
     });
     if (!response.ok) throw openAiHttpError("category decision", response.status, await response.text());
-    const body = await response.json() as { answers?: Array<{ type?: unknown; name?: unknown; choice?: unknown }> };
+    const body = await response.json() as {
+      answers?: Array<{ type?: unknown; name?: unknown; choice?: unknown; confidence?: unknown }>;
+    };
     const answer = body.answers?.find((item) => item.type === "choice" && item.name === "category");
     if (!answer || typeof answer.choice !== "string" || !isCategorySlug(answer.choice)) {
       throw new Error("OpenAI category decision returned no valid category");
     }
-    return answer.choice;
+    const confident = typeof answer.confidence === "number" && answer.confidence >= MIN_CONFIDENCE;
+    return confident ? answer.choice : null;
   } catch (error) {
     throw mapOpenAiTimeout("category decision", error, timeout);
   }
