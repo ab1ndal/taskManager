@@ -232,10 +232,13 @@ export async function seed(): Promise<SeedResult> {
   const { data: subtasks, error: subErr } = await admin
     .from("tasks")
     .insert([
-      { parent_task_id: parentId, title: "Rinse the recycling" },
+      // Rows from one insert share the default created_at, which left their order on screen to
+      // random ids and made the edit-dialog screenshots fail now and then.
+      { parent_task_id: parentId, title: "Rinse the recycling", created_at: isoDaysFromNow(-2) },
       {
         parent_task_id: parentId,
         title: "Put the bin back",
+        created_at: isoDaysFromNow(-1),
         completed_at: new Date().toISOString(),
       },
     ])

@@ -147,10 +147,13 @@ test("a switched-to tab survives a reload and works as a deep link", async ({ pa
   await expect(other.getByText("Today: take the bins out")).toBeHidden();
 });
 
-test("a tab opened in the browser's own new tab leaves this one alone", async ({ page, context, isMobile }) => {
+test("a tab opened in the browser's own new tab leaves this one alone", async ({ page, context, isMobile, browserName }) => {
   test.skip(isMobile, "a phone has no modifier keys or middle button");
   await open(page, "/tasks");
-  for (const how of [{ modifiers: ["ControlOrMeta" as const] }, { button: "middle" as const }]) {
+  const cmdClick = { modifiers: ["ControlOrMeta" as const] };
+  const middleClick = { button: "middle" as const };
+  // Playwright's WebKit follows a middle-clicked link in the same tab, plain links included.
+  for (const how of browserName === "webkit" ? [cmdClick] : [cmdClick, middleClick]) {
     const opened = context.waitForEvent("page");
     await tab(page, "Shared").click(how);
     const other = await opened;
