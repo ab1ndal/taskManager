@@ -151,6 +151,14 @@ and prefilled in that item's review row, where it can be changed or cleared. An 
 expiry — or a cleared one — gets the category's shelf-life estimate, exactly as a typed pantry add
 does. The shopping list never stores expiry, so it is ignored there.
 
+In the pantry, "Scan receipt" takes or picks a photo of a grocery receipt. The phone shrinks it, it is
+sent once to OpenAI (`gpt-6-luna`) with the household's item names, and it is never stored. Each line
+is matched to an existing item where one fits, ignoring brand, variety, size and "organic" (red onions
+add to Onions) but not across different products (coconut milk is not Milk). The same review screen as
+dictation shows every match; nothing is added until it is confirmed. A matched item that was on the
+shopping list comes off it. Receipts carry no expiry, so the category estimate applies, and an item
+already in stock keeps the earlier of the two dates.
+
 ## Recurring Tasks
 
 Users can create recurring tasks.

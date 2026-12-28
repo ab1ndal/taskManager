@@ -5,9 +5,10 @@ import { openai } from "@ai-sdk/openai";
 
 import { assertHouseholdWorkspace, assertWorkspaceMember, requireUser } from "@/lib/auth";
 import type { ActionResult } from "@/app/tasks/action-result";
-import { run } from "@/app/tasks/action-run";
+import { assertNoError, run } from "@/app/tasks/action-run";
 import { parseInput } from "@/app/tasks/schemas";
-import { GROCERY_CATEGORIES, localToday } from "./categories";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { GROCERY_CATEGORIES, isCategorySlug, localToday } from "./categories";
 import {
   dictateInputSchema,
   rawDictatedItemSchema,
@@ -16,6 +17,14 @@ import {
   type ReviewGroceryItem,
 } from "./dictate-schema";
 import { mapOpenAiTimeout, openAiHttpError, OPENAI_TIMEOUT_MS, requireOpenAiKey } from "./openai-errors";
+import {
+  buildReceiptPrompt,
+  MAX_KNOWN_ITEMS,
+  rawReceiptItemSchema,
+  receiptInputSchema,
+  toReceiptReviewItem,
+  type KnownItem,
+} from "./receipt-schema";
 
 /**
  * Turns one dictated transcript into structured, reviewable grocery rows.
@@ -61,6 +70,63 @@ export async function parseGroceryDictation(
     });
 
     return { items: object.map((item) => toReviewItem(item, today)) };
+  });
+}
+
+/**
+ * Reads one receipt photo into reviewable rows, matched to the household's existing products.
+ *
+ * Reading and matching are one call to the cheapest model, not two. The photo exists only in this
+ * request: never stored, never logged. Like dictation, nothing is written until the person confirms.
+ */
+export async function parseGroceryReceipt(
+  formData: FormData,
+): Promise<ActionResult<{ items: ReviewGroceryItem[] }>> {
+  return run("parseGroceryReceipt", async () => {
+    const { user } = await requireUser();
+    const { workspaceId, image } = parseInput(receiptInputSchema, {
+      workspaceId: formData.get("workspaceId"),
+      image: formData.get("image"),
+    });
+    await assertWorkspaceMember(workspaceId, user.id);
+    await assertHouseholdWorkspace(workspaceId);
+    requireOpenAiKey();
+
+    const { data, error } = await createAdminClient()
+      .from("grocery_items")
+      .select("name, category, needed")
+      .eq("workspace_id", workspaceId)
+      .order("times_added", { ascending: false })
+      .limit(MAX_KNOWN_ITEMS);
+    assertNoError("load grocery items for receipt", { error });
+    const known: KnownItem[] = (data ?? []).map((row) => {
+      const category = String(row.category);
+      return { name: String(row.name), category: isCategorySlug(category) ? category : "pantry", needed: row.needed === true };
+    });
+
+    const timeout = AbortSignal.timeout(OPENAI_TIMEOUT_MS);
+    const { object } = await generateObject({
+      model: openai("gpt-6-luna"),
+      providerOptions: { openai: { reasoningEffort: "low" } },
+      schema: rawReceiptItemSchema,
+      output: "array",
+      schemaName: "GroceryReceiptItems",
+      schemaDescription: "Products bought on one grocery receipt.",
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: buildReceiptPrompt(known) },
+          { type: "file", mediaType: "image/jpeg", data: new Uint8Array(await image.arrayBuffer()) },
+        ],
+      }],
+      maxRetries: 1,
+      abortSignal: timeout,
+    }).catch((cause: unknown) => {
+      throw mapSdkError(cause, timeout);
+    });
+
+    const today = localToday();
+    return { items: object.map((item) => toReceiptReviewItem(item, known, today)) };
   });
 }
 

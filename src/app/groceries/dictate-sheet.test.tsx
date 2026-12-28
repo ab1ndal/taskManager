@@ -2,8 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 
 import { DictateSheet } from "./dictate-sheet";
 
-jest.mock("./actions", () => ({ addGroceryItem: jest.fn(async () => ({ ok: true, itemId: "g9" })) }));
-jest.mock("./dictate-actions", () => ({ parseGroceryDictation: jest.fn() }));
+jest.mock("./actions", () => ({ addGroceryItem: jest.fn(async () => ({ ok: true, itemId: "g9" })), setNeeded: jest.fn(async () => ({ ok: true, itemId: "g9" })) }));
+jest.mock("./dictate-actions", () => ({ parseGroceryDictation: jest.fn(), parseGroceryReceipt: jest.fn() }));
+jest.mock("./shrink-photo", () => ({ shrinkPhoto: jest.fn(async (file: Blob) => file) }));
 jest.mock("@/components/toaster", () => ({ toast: jest.fn() }));
 jest.mock("./transcribe-actions", () => ({ transcribeGroceryAudio: jest.fn() }));
 
@@ -28,8 +29,8 @@ jest.mock("@/lib/use-audio-recorder", () => ({
   },
 }));
 
-import { addGroceryItem } from "./actions";
-import { parseGroceryDictation } from "./dictate-actions";
+import { addGroceryItem, setNeeded } from "./actions";
+import { parseGroceryDictation, parseGroceryReceipt } from "./dictate-actions";
 import { transcribeGroceryAudio } from "./transcribe-actions";
 import { toast } from "@/components/toaster";
 
@@ -451,5 +452,63 @@ describe("one phase at a time", () => {
 
     await act(async () => added({ ok: true, itemId: "g9" }));
     expect(screen.getByRole("button", { name: /dictate items/i })).toBeInTheDocument();
+  });
+});
+
+describe("scan receipt", () => {
+  const onions = {
+    name: "Onions", quantity: 2, category: "produce" as const, confidence: 0.9, lowConfidence: false,
+    sourceText: "RED ONION", expiresOn: null, existingName: "Onions", onList: true,
+  };
+  const choosePhoto = () =>
+    fireEvent.change(screen.getByLabelText("Receipt photo"), {
+      target: { files: [new File(["x"], "r.jpg", { type: "image/jpeg" })] },
+    });
+
+  it("is offered for the pantry only", () => {
+    render(<DictateSheet workspaceId={WORKSPACE} target="list" />);
+    expect(screen.queryByRole("button", { name: /scan receipt/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the match, then adds it and takes it off the shopping list", async () => {
+    jest.mocked(parseGroceryReceipt).mockResolvedValue({ ok: true, items: [onions] });
+    render(<DictateSheet workspaceId={WORKSPACE} target="stock" />);
+    choosePhoto();
+    await screen.findByText(/adds to your Onions · comes off your shopping list/);
+    expect(addGroceryItem).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /add 1 item/i }));
+    await waitFor(() => expect(setNeeded).toHaveBeenCalledWith({ itemId: "g9", needed: false }));
+    expect(addGroceryItem).toHaveBeenCalledWith(expect.objectContaining({ name: "Onions", quantity: 2, target: "stock" }));
+  });
+
+  it("leaves the shopping list alone when the match is renamed", async () => {
+    jest.mocked(parseGroceryReceipt).mockResolvedValue({ ok: true, items: [onions] });
+    render(<DictateSheet workspaceId={WORKSPACE} target="stock" />);
+    choosePhoto();
+    fireEvent.change(await screen.findByLabelText(/item name/i), { target: { value: "Shallots" } });
+    expect(screen.getByText(/new item/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /add 1 item/i }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Added 1 item"));
+    expect(setNeeded).not.toHaveBeenCalled();
+  });
+
+  it("says why a scan failed and lets it be retried", async () => {
+    jest.mocked(parseGroceryReceipt).mockResolvedValue({ ok: false, error: "Nope" });
+    render(<DictateSheet workspaceId={WORKSPACE} target="stock" />);
+    choosePhoto();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nope");
+    expect(screen.getByRole("button", { name: /scan receipt/i })).toBeInTheDocument();
+  });
+
+  it("ignores a reply that arrives after Cancel", async () => {
+    let reply: (value: { ok: true; items: (typeof onions)[] }) => void = () => {};
+    jest.mocked(parseGroceryReceipt).mockReturnValue(new Promise((resolve) => { reply = resolve; }));
+    render(<DictateSheet workspaceId={WORKSPACE} target="stock" />);
+    choosePhoto();
+    await waitFor(() => expect(parseGroceryReceipt).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
+    await act(async () => reply({ ok: true, items: [onions] }));
+    expect(screen.queryByText("Review receipt")).not.toBeInTheDocument();
   });
 });
