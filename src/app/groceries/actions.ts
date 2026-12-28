@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { assertHouseholdWorkspace, assertWorkspaceMember, requireUser } from "@/lib/auth";
+import { assertHouseholdWorkspace, assertWorkspaceMember, ForbiddenError, requireUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionResult } from "@/app/tasks/action-result";
 import { assertNoError, run } from "@/app/tasks/action-run";
@@ -36,26 +36,29 @@ import {
  * Grocery items are shared by workspace membership rather than assigned per user, so authorization
  * is "are you in this workspace" for every operation — read, write and delete alike. The item id
  * arrives from the network, so the workspace it belongs to is read here rather than trusted from
- * the caller. Same shape as assertColumnMember in src/app/board/actions.ts.
+ * the caller. Same check as assertColumnMember in src/app/board/actions.ts, but the item and the
+ * caller's memberships load together: this runs on every tap, and a second trip is a visible wait.
  */
 async function assertItemMember(
   itemId: string,
   authUserId: string,
 ): Promise<{ workspaceId: string; category: string }> {
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("grocery_items")
-    .select("workspace_id, category")
-    .eq("id", itemId)
-    .maybeSingle();
+  const [item, memberships] = await Promise.all([
+    admin.from("grocery_items").select("workspace_id, category").eq("id", itemId).maybeSingle(),
+    admin.from("workspace_members").select("workspace_id").eq("auth_user_id", authUserId),
+  ]);
 
-  assertNoError("load grocery item", { error });
-  if (!data) throw new Error(`grocery item ${itemId} not found`);
+  assertNoError("load grocery item", item);
+  assertNoError("load memberships", memberships);
+  if (!item.data) throw new Error(`grocery item ${itemId} not found`);
 
-  const workspaceId = data.workspace_id as string;
-  await assertWorkspaceMember(workspaceId, authUserId);
+  const workspaceId = item.data.workspace_id as string;
+  if (!memberships.data?.some((member) => member.workspace_id === workspaceId)) {
+    throw new ForbiddenError(`not a member of workspace ${workspaceId}`);
+  }
 
-  return { workspaceId, category: data.category as string };
+  return { workspaceId, category: item.data.category as string };
 }
 
 /** Turns an RPC failure into a user-facing message when we authored it, or rethrows. */

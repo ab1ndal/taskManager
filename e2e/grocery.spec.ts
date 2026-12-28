@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { cleanupUiWrites } from "./fixtures";
+import { adminClient, cleanupUiWrites, WORKSPACE_NAME } from "./fixtures";
 
 // Seeded names carry the E2E marker so the scoped teardown can find them: the dev project is
 // shared with everyday local work (tasks/lessons.md L14).
@@ -44,7 +44,8 @@ test.describe("grocery list", () => {
       "true",
     );
 
-    await page.goto("/groceries?view=buy");
+    // The tab, not a reload: Need shows before it is saved, and a fresh page load can win that race.
+    await page.getByRole("link", { name: "Shopping list", exact: true }).click();
     await expect(page.getByText(ITEM)).toBeVisible();
 
     // Bought returns it to the pantry and takes it off the list.
@@ -202,3 +203,82 @@ test("searches the pantry by part of a name, with typo matches under Similar", a
   await expect(page.getByText("E2E Search paneer", { exact: true })).toBeVisible();
   await expect(page.getByText("E2E Search spinach", { exact: true })).toBeVisible();
 });
+
+/** The count in the database, which is what the other phone will see. Null once the stock is gone. */
+async function savedQuantity(name: string): Promise<number | null> {
+  const { data, error } = await adminClient()
+    .from("grocery_items")
+    .select("grocery_lots(quantity), workspaces!inner(name)")
+    .eq("name", name)
+    .eq("workspaces.name", WORKSPACE_NAME)
+    .single();
+  if (error) throw error;
+  return (data.grocery_lots as unknown as { quantity: number } | null)?.quantity ?? null;
+}
+
+test("a rapid burst shows every tap, never steps back, and saves the right count", async ({ page }) => {
+  const name = "E2E Burst eggs";
+  await page.goto("/groceries?view=stock");
+  await addToPantry(page, name, "5");
+  const row = page.locator("li").filter({ has: page.getByRole("button", { name: `Actions for ${name}` }) });
+  const count = row.locator(".tabular-nums");
+  await expect(count).toHaveText("5");
+
+  // Every value the count ever shows, so a flash of the old number between two saves is caught.
+  await count.evaluate((el) => {
+    const seen: string[] = [];
+    (window as unknown as { __counts: string[] }).__counts = seen;
+    new MutationObserver(() => seen.push(el.textContent ?? "")).observe(el, {
+      characterData: true, childList: true, subtree: true,
+    });
+  });
+  const more = row.getByRole("button", { name: `One more ${name}` });
+  for (let i = 0; i < 6; i++) await more.click();
+  await expect(count).toHaveText("11", { timeout: 500 });
+  // Long enough for the first save to be on its way, so the next taps land on top of it.
+  await page.waitForTimeout(450);
+  for (let i = 0; i < 2; i++) await more.click();
+
+  await expect.poll(() => savedQuantity(name)).toBe(13);
+  await page.waitForTimeout(1_500);
+  expect(await page.evaluate(() => (window as unknown as { __counts: string[] }).__counts)).toEqual(
+    ["6", "7", "8", "9", "10", "11", "12", "13"],
+  );
+
+  await page.reload();
+  await expect(count).toHaveText("13");
+});
+
+test("taps made just before leaving the page are saved, and zero moves the item to the list", async ({ page }) => {
+  const name = "E2E Leaving butter";
+  await page.goto("/groceries?view=stock");
+  await addToPantry(page, name, "3");
+  const row = page.locator("li").filter({ has: page.getByRole("button", { name: `Actions for ${name}` }) });
+  const fewer = row.getByRole("button", { name: `One fewer ${name}` });
+  await fewer.click();
+  await page.getByRole("link", { name: "Shopping list", exact: true }).click();
+  await expect.poll(() => savedQuantity(name)).toBe(2);
+
+  await page.goto("/groceries?view=stock");
+  await fewer.click();
+  await fewer.click();
+  await expect(row.locator(".tabular-nums")).toHaveText("0");
+  await expect(row).toBeHidden();
+  await page.getByRole("link", { name: "Shopping list", exact: true }).click();
+  await expect(page.getByRole("button", { name: `Bought ${name}` })).toBeVisible();
+  await expect.poll(() => savedQuantity(name)).toBeNull();
+});
+
+// 0 ms: the taps are still waiting to be sent. 430 ms: their request has just left.
+for (const wait of [0, 430]) {
+  test(`taps made ${wait} ms before a reload are saved`, async ({ page }) => {
+    const name = `E2E Reload yogurt ${wait}`;
+    await page.goto("/groceries?view=stock");
+    await addToPantry(page, name, "5");
+    const row = page.locator("li").filter({ has: page.getByRole("button", { name: `Actions for ${name}` }) });
+    for (let i = 0; i < 3; i++) await row.getByRole("button", { name: `One more ${name}` }).click();
+    await page.waitForTimeout(wait);
+    await page.reload();
+    await expect.poll(() => savedQuantity(name)).toBe(8);
+  });
+}

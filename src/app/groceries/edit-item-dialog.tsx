@@ -5,6 +5,7 @@ import { Dialog } from "@/components/dialog";
 import { GENERIC_ERROR } from "@/app/tasks/action-result";
 import { editItem, editLot } from "./actions";
 import { estimatedExpiry, GROCERY_CATEGORIES, isCategorySlug } from "./categories";
+import { saveTaps } from "./pending-taps";
 import { editItemSchema, editLotSchema } from "./schemas";
 import { StockFields, type ExpiryMode } from "./stock-fields";
 import type { GroceryItem } from "./types";
@@ -57,6 +58,8 @@ export function EditItemDialog({ item, onClose, shopping = false }: { item: Groc
         setError(null);
         startTransition(async () => {
           try {
+            // `opened.version` counts taps made before the dialog opened, so they have to land first.
+            if (!(await saveTaps(item.id))) { setError(GENERIC_ERROR); return; }
             const result = await editItem(parsed.data);
             if (!result.ok) { setError(result.error); return; }
             if (stock?.success) {
