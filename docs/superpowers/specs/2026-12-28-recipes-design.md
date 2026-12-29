@@ -1,9 +1,8 @@
 # Recipes: design and build plan
 
 Date: 2026-12-28
-Status: approach A approved and built 2026-12-28. Two changes from the plan: ingredients are a jsonb
-column on `recipes` instead of a second table, so no save RPC is needed; and they carry no category,
-because adding to the shopping list already works one out.
+Status: approach A approved, built and released to production 2026-12-28. Still open: accuracy and
+cost on real screenshots, and a check at iPhone width (see "Build plan").
 
 ## What the owner asked for
 
@@ -58,19 +57,24 @@ and links or pasted text (see "Later ways to add").
 
 ## Data
 
-One migration, using the next free number (037 today). Existing grocery tables do not change.
+One migration, `037_recipes.sql`. Existing grocery tables do not change.
 
-- `recipes`: `id`, `workspace_id` (cascade), `name`, `servings` (nullable), `note`, `steps` (text),
-  `added_by_member_id`, `created_at`.
-- `recipe_ingredients`: `id`, `recipe_id` (cascade), `position`, `name`, `amount` (free text such as
-  "1/4 cup", nullable), `category` (grocery slugs), `is_staple`.
+- `recipes`: `id`, `workspace_id` (cascade), `name`, `servings` (nullable), `note` (nullable),
+  `ingredients` (jsonb), `steps` (text, nullable), `added_by_member_id`, `created_at`.
+- `ingredients` is an ordered array of 1 to 60 `{ name, amount, staple }`. `amount` is free text such
+  as "1/4 cup", or null. The shape is validated in `recipe-schema.ts`.
+
+Two changes from the approved plan:
+
+- **No `recipe_ingredients` table.** Ingredients are only read and written with their recipe, so one
+  row makes every save all-or-nothing and no save RPC is needed.
+- **No ingredient category.** Adding to the shopping list already works one out.
 
 Ingredients link to the pantry **by name, not by id**. A match then appears by itself when the item
 is added to the pantry later, and forgetting a pantry item cannot damage a recipe.
 
-RLS follows `grocery_items`: `private.is_workspace_member(workspace_id)`, with ingredients checked
-through their recipe. A recipe and its ingredients are saved in one RPC so that a failure cannot
-leave half a recipe.
+Members read through RLS with `private.is_workspace_member(workspace_id)`. They have no write grant:
+writes go through server actions, which check membership first.
 
 ## Reuse
 
@@ -85,7 +89,7 @@ Send all screenshots in a single call. Together they must stay under the 3 MB
 `serverActions.bodySizeLimit`, so cap the total at 2.5 MB.
 
 **Cost:** a one-photo receipt measured about $0.0004. A recipe has more output, and up to three
-images, so expect more than that but well under one cent. Measure it in step 2.
+images, so expect more than that but well under one cent. This is an estimate, not yet measured.
 
 ## Later ways to add
 
@@ -96,20 +100,20 @@ because the server would be fetching addresses that a user supplies.
 
 ## Build plan
 
-- [ ] **1. Buy check.** Pure function from ingredients and pantry items to buy/have rows. Unit tests
-      for case, staples, already on the list, and no match.
-- [ ] **2. Reading.** Schema, prompt and `parseRecipe` action. Test on real recipe screenshots before
-      building any screens: this is the riskiest part. Record accuracy and cost here.
-- [ ] **3. Storage.** Migration, save/delete RPCs and RLS. Dry-run on dev inside
-      `BEGIN … ROLLBACK`, then apply to dev. Test that a non-member cannot read or write.
-- [ ] **4. Add and review.** Recipes view, add sheet, review and edit screen.
-- [ ] **5. Recipe screen.** Buy/have lists, add to shopping list, edit, delete with confirmation.
-- [ ] **6. Finish.** One end-to-end test, a check at iPhone width, and updates to `docs/product.md`
-      and `docs/db.md`.
-- [ ] **7. Release.** Needs the owner's explicit approval. Apply the migration to production before
-      deploying the code.
+- [x] **1. Buy check.** `checkRecipe` in `recipe-schema.ts`, with unit tests.
+- [ ] **2. Reading.** Schema, prompt and `parseRecipe` are built and unit tested with a mocked model.
+      **Open:** no accuracy or cost on real recipe screenshots is recorded. Add both here.
+- [x] **3. Storage.** Migration 037, with save and delete as server actions. Unit tests cover access
+      from another household; no test exercises the RLS policy itself.
+- [x] **4. Add and review.** Recipes view, add sheet, review and edit screen.
+- [x] **5. Recipe screen.** Buy/have lists, add to shopping list, edit, delete with confirmation.
+- [ ] **6. Finish.** `e2e/recipes.spec.ts`, `docs/product.md` and `docs/db.md` are done.
+      **Open:** no check at iPhone width is recorded.
+- [x] **7. Release.** Migration 037 applied to production and the code deployed, 2026-12-28.
 
-## To settle before building
+## Known limits
 
-1. Confirm approach A and the staples rule.
-2. Collect three to five real recipe screenshots for step 2.
+- Names must match apart from case and outer spaces: "Onion" does not match "Onions". The prompt
+  asks the model to reuse household names, and the review screen lets a person correct them.
+- The edit screen cannot change whether an ingredient is a staple. Removing it and adding it again
+  makes it a non-staple.
