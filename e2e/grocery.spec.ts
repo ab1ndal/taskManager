@@ -54,14 +54,22 @@ test.describe("grocery list", () => {
     await expect(page.getByRole("dialog")).toBeHidden();
     await expect(page.getByText(ITEM)).toBeHidden();
 
-    // Finished, keeping it on the list.
+    // Finished puts it back on the list.
     await page.goto("/groceries?view=stock");
     await page.locator("li", { hasText: ITEM }).getByRole("button", { name: /actions/i }).click();
-    await page.getByRole("menuitem", { name: /finished — add to list/i }).click();
+    await page.getByRole("menuitem", { name: "Finished" }).click();
     await expect(page.getByText(ITEM)).toBeHidden();
 
     await page.goto("/groceries?view=buy");
     await expect(page.getByText(ITEM)).toBeVisible();
+
+    // Typing it into the pantry means it was bought, so it comes off the list.
+    await page.goto("/groceries?view=stock");
+    await addToPantry(page, ITEM);
+    await page.goto("/groceries?view=buy");
+    await expect(page.getByRole("button", { name: new RegExp(`bought ${ITEM}`, "i") })).toBeHidden();
+    await page.goto("/groceries?view=stock");
+    await expect(page.getByRole("button", { name: `Actions for ${ITEM}` })).toBeVisible();
   });
 
   test("re-adding an archived item resurrects one row rather than duplicating it", async ({
@@ -86,8 +94,15 @@ test.describe("grocery list", () => {
     await expect(row(ITEM)).toBeVisible();
 
     await row(ITEM).getByRole("button", { name: /actions/i }).click();
-    await page.getByRole("menuitem", { name: /finished — just remove/i }).click();
+    await page.getByRole("menuitem", { name: "Finished" }).click();
     await expect(row(ITEM)).toBeHidden();
+
+    // Off the list as well as out of the pantry is what archives it.
+    await page.goto("/groceries?view=buy");
+    await row(ITEM).getByRole("button", { name: /actions/i }).click();
+    await page.getByRole("menuitem", { name: "Remove from list" }).click();
+    await expect(row(ITEM)).toBeHidden();
+    await page.goto("/groceries?view=stock");
 
     // Different case and trailing space: the unique index is on lower(btrim(name)).
     await addToPantry(page, `${ITEM.toLowerCase()} `);

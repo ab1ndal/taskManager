@@ -198,8 +198,8 @@ membership, not task assignment: every member can read, add, edit, archive, and 
 any item. This is the deliberate exception to task assignment visibility.
 
 Need adds an item to the shopping list without removing it from the pantry (low stock). Bought
-returns it to the pantry and removes it from the list. Finished clears pantry details and either
-keeps the item on the list or archives it. Archived names remain available for autocomplete.
+returns it to the pantry and removes it from the list. Finished clears pantry details and puts
+the item on the list; removing it from there archives it. Archived names remain available for autocomplete.
 
 Each item has one stock record: a quantity and an optional expiry. A purchase merges into it —
 quantities add, and the earlier of the old and new expiry is kept (a date beats no date). Quantity
@@ -212,6 +212,8 @@ back and says so.
 Adding a name in the pantry opens a dialog asking for quantity (prefilled 1), expiry (none, a
 printed date, or a category estimate) and category (the stored one for a known name). Bought and
 Record purchase open the same quantity and expiry fields. Shopping-list adds save immediately.
+Adding to the pantry by typing, dictating or scanning a receipt takes the item off the shopping
+list, as Bought does. If only that last step fails, the stock is kept and a message says so.
 
 A new name nobody has categorised gets a silent keyword guess (category-suggest.ts) instead of
 defaulting to pantry: it prefills the pantry dialog's selector and is stored for a shopping-list add.

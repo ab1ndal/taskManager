@@ -5,7 +5,8 @@ import { Camera, LoaderCircle, Mic, Square, TriangleAlert, Trash2 } from "lucide
 
 import { toast } from "@/components/toaster";
 import { GENERIC_ERROR } from "@/app/tasks/action-result";
-import { addGroceryItem, setNeeded } from "./actions";
+import { addGroceryItem } from "./actions";
+import { stillOnListMessage } from "./schemas";
 import { parseGroceryDictation, parseGroceryReceipt } from "./dictate-actions";
 import { GROCERY_CATEGORIES, isCategorySlug } from "./categories";
 import type { ReviewGroceryItem } from "./dictate-schema";
@@ -127,17 +128,6 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
     }
   }
 
-  /** The row is already in the pantry, so a failure here must not offer it for adding again. */
-  async function takeOffList(itemId: string, name: string) {
-    try {
-      const result = await setNeeded({ itemId, needed: false });
-      if (result.ok) return;
-    } catch (error) {
-      console.error("grocery receipt list update rejected", error);
-    }
-    toast(`${name} was added but is still on your shopping list`, "error");
-  }
-
   async function commit(rows: ReviewRow[]) {
     dispatch({ type: "commitSent" });
     const outcomes = await Promise.all(
@@ -153,7 +143,7 @@ export function DictateSheet({ workspaceId, target }: { workspaceId: string; tar
               : {}),
             target,
           });
-          if (result.ok && row.onList && row.name === row.existingName) await takeOffList(result.itemId, row.name);
+          if (result.ok && result.stillOnList) toast(stillOnListMessage(row.name), "error");
           return { row, ok: result.ok, error: result.ok ? undefined : result.error };
         } catch (error) {
           console.error("grocery dictation commit call rejected", error);
