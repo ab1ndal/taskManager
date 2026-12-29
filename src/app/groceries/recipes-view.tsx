@@ -339,7 +339,7 @@ function RecipeDialog({ workspaceId, recipe, items, onClose, onEdit, onDelete }:
   const [error, setError] = useState<string | null>(null);
   const { buy, have } = checkRecipe(recipe.ingredients, items);
   const isTicked = (row: RecipeRow) => !row.onList && (changed[row.name] ?? row.ticked);
-  const chosen = [...new Set([...buy, ...have].filter(isTicked).map((row) => row.name))];
+  const chosen = [...new Set([...buy, ...have].filter(isTicked).map((row) => row.listName))];
 
   async function addToList() {
     setError(null);

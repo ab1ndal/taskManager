@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { singular } from "./category-suggest";
 import type { GroceryItem } from "./types";
 
 /** Contracts for recipes (docs/product.md § Groceries). Pure, so tests need no network. */
@@ -73,8 +74,6 @@ export type Recipe = RecipeDraft & { id: string };
 export type SaveRecipeInput = z.input<typeof saveRecipeSchema>;
 export type DeleteRecipeInput = z.input<typeof deleteRecipeSchema>;
 
-const nameKey = (name: string) => name.trim().toLowerCase();
-
 export function toRecipeDraft(raw: z.infer<typeof rawRecipeSchema>, note: string | null): RecipeDraft {
   const cut = (text: string | null, max: number) => text?.trim().slice(0, max).trim() || null;
   const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -90,7 +89,19 @@ export function toRecipeDraft(raw: z.infer<typeof rawRecipeSchema>, note: string
   };
 }
 
-export type RecipeRow = RecipeIngredient & { onList: boolean; ticked: boolean };
+/** `listName` is the pantry's own name for a match, so adding "Onions" reuses "Onion". */
+export type RecipeRow = RecipeIngredient & { listName: string; onList: boolean; ticked: boolean };
+
+const exactKey = (name: string) => name.trim().toLowerCase();
+/**
+ * The same for singular and plural: dictation stores "Onion" where a recipe says "Onions". Only ever
+ * compared with another key, so a word may be misspelt ("chily") as long as both forms agree.
+ */
+const productKey = (name: string) => exactKey(name).split(/\s+/).map((word) => singular(word)
+  .replace(/ie?$/, "y") // chili, chilies; cookie, cookies
+  .replace(/(sh|ch|x)e$/, "$1") // radish, radishes
+  .replace(/(ea|oa)ve$/, "$1f")) // bay leaf, bay leaves
+  .join(" ");
 
 /**
  * Splits a recipe into what to buy and what is already in the pantry, by name only: the pantry
@@ -100,14 +111,23 @@ export function checkRecipe(
   ingredients: RecipeIngredient[],
   items: Pick<GroceryItem, "name" | "inStock" | "needed">[],
 ): { buy: RecipeRow[]; have: RecipeRow[] } {
-  const known = new Map(items.map((item) => [nameKey(item.name), item]));
+  const known = new Map<string, typeof items>();
+  for (const item of items) {
+    const key = productKey(item.name);
+    known.set(key, [...(known.get(key) ?? []), item]);
+  }
   const buy: RecipeRow[] = [];
   const have: RecipeRow[] = [];
   for (const ingredient of ingredients) {
-    const item = known.get(nameKey(ingredient.name));
-    const onList = item?.needed ?? false;
-    if (item?.inStock) have.push({ ...ingredient, onList, ticked: false });
-    else buy.push({ ...ingredient, onList, ticked: !onList && !ingredient.staple });
+    // A pantry can hold both "Onion" and "Onions"; either one in stock means the household has it.
+    const matches = known.get(productKey(ingredient.name)) ?? [];
+    const item = matches.find((match) => match.inStock)
+      ?? matches.find((match) => exactKey(match.name) === exactKey(ingredient.name))
+      ?? matches[0];
+    const onList = matches.some((match) => match.needed);
+    const row = { ...ingredient, listName: item?.name ?? ingredient.name, onList };
+    if (item?.inStock) have.push({ ...row, ticked: false });
+    else buy.push({ ...row, ticked: !onList && !ingredient.staple });
   }
   return { buy, have };
 }

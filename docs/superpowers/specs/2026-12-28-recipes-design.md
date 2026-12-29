@@ -42,8 +42,8 @@ Buy                      You have
 Rules:
 
 - **Have it** is decided by name only (owner's decision, 2026-12-28): a pantry item with the same
-  name (trimmed, case-insensitive) is in stock. The recipe's amounts are shown but never compared,
-  and the pantry count is not shown.
+  name (trimmed, ignoring case and singular or plural) is in stock. The recipe's amounts are shown
+  but never compared, and the pantry count is not shown.
 - Missing ingredients start ticked. Ones in stock start unticked, and can be ticked if running low.
 - Staples (salt, oil, common spices) that are missing are listed but start unticked. Water is dropped.
 - An ingredient already on the shopping list says so and starts unticked.
@@ -113,7 +113,8 @@ because the server would be fetching addresses that a user supplies.
 
 ## Known limits
 
-- Names must match apart from case and outer spaces: "Onion" does not match "Onions". The prompt
-  asks the model to reuse household names, and the review screen lets a person correct them.
+- Names match ignoring case, spacing and simple English plurals ("Onion" and "Onions"). Different
+  words for one product ("Coriander" and "Cilantro") do not match. The prompt asks the model to
+  reuse household names, and the review screen lets a person correct them.
 - The edit screen cannot change whether an ingredient is a staple. Removing it and adding it again
   makes it a non-staple.

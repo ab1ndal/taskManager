@@ -10,6 +10,35 @@ describe("checkRecipe", () => {
     expect(buy).toEqual([expect.objectContaining({ name: "Paneer", ticked: true })]);
   });
 
+  it.each([["Onions", "Onion"], ["Onion", "Onions"], ["Tomatoes", "tomato"], ["Green chilies", "Green Chili"], ["Berries", "Berry"],
+    ["Bay leaves", "Bay leaf"], ["Radishes", "Radish"], ["Cookies", "Cookie"]])(
+    "matches %s with %s and lists the pantry's name",
+    (ingredient, known) => {
+      const { buy, have } = checkRecipe([row(ingredient)], [item(known, true)]);
+      expect(buy).toEqual([]);
+      expect(have).toEqual([expect.objectContaining({ name: ingredient, listName: known })]);
+    },
+  );
+
+  it("keeps different products apart", () => {
+    const { have } = checkRecipe([row("Green onions"), row("Coconut milk")], [item("Onion", true), item("Milk", true)]);
+    expect(have).toEqual([]);
+  });
+
+  it("reads a pantry holding both forms as one product, whatever their order", () => {
+    const both = [item("Onions", false, true), item("Onion", true)];
+    for (const items of [both, [...both].reverse()]) {
+      expect(checkRecipe([row("Onions")], items).have).toEqual([
+        expect.objectContaining({ listName: "Onion", onList: true, ticked: false }),
+      ]);
+    }
+  });
+
+  it("prefers the exact name when neither form is in stock", () => {
+    expect(checkRecipe([row("Onions")], [item("Onion", false), item("Onions", false)]).buy)
+      .toEqual([expect.objectContaining({ listName: "Onions" })]);
+  });
+
   it("treats a known item that ran out as something to buy", () => {
     expect(checkRecipe([row("Milk")], [item("Milk", false)]).buy).toEqual([expect.objectContaining({ ticked: true })]);
   });

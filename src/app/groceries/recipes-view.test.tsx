@@ -56,6 +56,15 @@ it("tells what to buy and adds only the ticked names to the shopping list", asyn
   ]);
 });
 
+it("adds the pantry's own name, so a plural does not become a second item", async () => {
+  render(<RecipesView workspaceId="w" recipes={[recipe]} items={[grocery("Onion", true)]} />);
+  fireEvent.click(screen.getByRole("button", { name: /palak paneer/i }));
+  for (const name of [/paneer/i, /cream/i, /milk/i, /onions/i]) fireEvent.click(screen.getByRole("checkbox", { name }));
+  fireEvent.click(screen.getByRole("button", { name: "Add 1 to shopping list" }));
+  await waitFor(() => expect(addGroceryItem).toHaveBeenCalledWith({ workspaceId: "w", name: "Onion", target: "list" }));
+  expect(addGroceryItem).toHaveBeenCalledTimes(1);
+});
+
 it("names what could not be added and stays open", async () => {
   jest.mocked(addGroceryItem).mockResolvedValueOnce({ ok: false, error: "no" });
   show();
