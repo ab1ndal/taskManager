@@ -215,6 +215,13 @@ Record purchase open the same quantity and expiry fields. Shopping-list adds sav
 Adding to the pantry by typing, dictating or scanning a receipt takes the item off the shopping
 list, as Bought does. If only that last step fails, the stock is kept and a message says so.
 
+Recipes is the third view. "Add recipe" takes up to three screenshots of one recipe and an optional
+note; they are read in one OpenAI call (`gpt-6-luna`, with the household's item names) and never
+stored. The result is corrected on a review screen before anything is saved. A recipe lists what to
+Buy and what You have by comparing names with what is in stock, never amounts. Missing ingredients
+start ticked, except staples (salt, oil, dry spices); items already on the shopping list cannot be
+added twice. The list receives names only. Every household member can add, edit and delete recipes.
+
 A new name nobody has categorised gets a silent keyword guess (category-suggest.ts) instead of
 defaulting to pantry: it prefills the pantry dialog's selector and is stored for a shopping-list add.
 The vocabulary covers a vegetarian Indian household in the US, Hindi and English names alike. When

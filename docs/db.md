@@ -159,6 +159,14 @@ moved existing household items out of the pantry default; it changes categories 
 name. It has no authenticated policy: only membership-checked server actions use the service role
 to read or insert, and the primary key makes concurrent suggestions converge on one saved row.
 
+### recipes
+
+Household recipes (037): name, servings, note, steps (one per line) and `ingredients`, a jsonb array
+of `{ name, amount, staple }` validated by `recipe-schema.ts`. Ingredients are not a child table
+because they are only read and written with their recipe. They refer to pantry items by name, with no
+foreign key. Members can select through RLS; direct writes are revoked and go through
+membership-checked server actions.
+
 ### tasks
 
 id uuid primary key

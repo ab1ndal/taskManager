@@ -244,7 +244,8 @@ class Query implements PromiseLike<{ data: Row[] | Row | null; error: { message:
 
     if (this.op === "update") {
       for (const row of selected) Object.assign(row, this.payload);
-      return { data: null, error: null, count: null };
+      if (!this.returning) return { data: null, error: null, count: null };
+      return { data: this.wantSingle || this.wantMaybeSingle ? (selected[0] ?? null) : selected, error: null, count: null };
     }
 
     if (this.op === "delete") {

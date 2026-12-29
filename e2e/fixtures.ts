@@ -333,6 +333,13 @@ export async function cleanupUiWrites(): Promise<void> {
     .in("workspace_id", workspaceIds)
     .ilike("name", "E2E %");
   if (groceryErr) throw groceryErr;
+
+  const { error: recipeErr } = await admin
+    .from("recipes")
+    .delete()
+    .in("workspace_id", workspaceIds)
+    .like("name", "E2E %");
+  if (recipeErr) throw recipeErr;
 }
 
 /**

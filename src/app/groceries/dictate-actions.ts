@@ -1,6 +1,6 @@
 "use server";
 
-import { APICallError, generateObject, RetryError } from "ai";
+import { generateObject } from "ai";
 import { openai } from "@ai-sdk/openai";
 
 import { assertHouseholdWorkspace, assertWorkspaceMember, requireUser } from "@/lib/auth";
@@ -8,6 +8,7 @@ import type { ActionResult } from "@/app/tasks/action-result";
 import { assertNoError, run } from "@/app/tasks/action-run";
 import { parseInput } from "@/app/tasks/schemas";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { mapSdkError } from "./ai-sdk-errors";
 import { GROCERY_CATEGORIES, isCategorySlug, localToday } from "./categories";
 import {
   dictateInputSchema,
@@ -16,7 +17,7 @@ import {
   type DictateInput,
   type ReviewGroceryItem,
 } from "./dictate-schema";
-import { mapOpenAiTimeout, openAiHttpError, OPENAI_TIMEOUT_MS, requireOpenAiKey } from "./openai-errors";
+import { OPENAI_TIMEOUT_MS, requireOpenAiKey } from "./openai-errors";
 import {
   buildReceiptPrompt,
   MAX_KNOWN_ITEMS,
@@ -128,19 +129,6 @@ export async function parseGroceryReceipt(
     const today = localToday();
     return { items: object.map((item) => toReceiptReviewItem(item, known, today)) };
   });
-}
-
-/**
- * The AI SDK's failures as the shared OpenAI failures. After `maxRetries` the SDK wraps the
- * attempts in a `RetryError`; the last attempt says why it finally failed.
- */
-function mapSdkError(error: unknown, timeout: AbortSignal): unknown {
-  const last = RetryError.isInstance(error) ? error.lastError : error;
-  if (APICallError.isInstance(last) && last.statusCode !== undefined) {
-    return openAiHttpError("parse", last.statusCode, last.responseBody, last);
-  }
-  // The SDK never retries an abort, so a timeout always arrives unwrapped.
-  return mapOpenAiTimeout("parse", error, timeout);
 }
 
 /** "Sunday, 2026-09-27": the weekday is what lets the model resolve "expires Friday". */
