@@ -132,6 +132,23 @@ it("rejects malformed stock input without writing", async () => {
   expect((await actions.extendLot({ lotId: "invalid", expiresOn: "2026-09-20" })).ok).toBe(false);
   expect(rpc).not.toHaveBeenCalled();
 });
+it("takes an item off the shopping list when it is added to the pantry", async () => {
+  rpc.mockResolvedValue({ data: { id: ITEM, needed: true }, error: null });
+  expect(await actions.addGroceryItem({ workspaceId: WORKSPACE, name: "Milk", target: "stock" }))
+    .toEqual({ ok: true, itemId: ITEM });
+  expect(rpc).toHaveBeenLastCalledWith("grocery_set_needed", { p_id: ITEM, p_needed: false });
+});
+it("keeps a shopping-list add on the list", async () => {
+  rpc.mockResolvedValue({ data: { id: ITEM, needed: true }, error: null });
+  await actions.addGroceryItem({ workspaceId: WORKSPACE, name: "Milk", target: "list" });
+  expect(rpc).not.toHaveBeenCalledWith("grocery_set_needed", expect.anything());
+});
+it("still reports the pantry add as saved when the list could not be updated", async () => {
+  rpc.mockResolvedValueOnce({ data: { id: ITEM, needed: true }, error: null })
+    .mockResolvedValueOnce({ data: null, error: { message: "boom" } });
+  expect(await actions.addGroceryItem({ workspaceId: WORKSPACE, name: "Milk", target: "stock" }))
+    .toEqual({ ok: true, itemId: ITEM, stillOnList: true });
+});
 it("surfaces authored RPC failures", async () => {
   rpc.mockResolvedValue({ data: null, error: { message: "grocery lot not found" } });
   expect(await actions.discardLot({ lotId: LOT, keepOnList: true })).toMatchObject({ ok: false, error: "grocery lot not found" });

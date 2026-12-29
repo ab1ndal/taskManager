@@ -103,3 +103,6 @@ export type FinishItemInput = z.input<typeof finishItemSchema>;
 export type AdjustQuantityInput = z.input<typeof adjustQuantitySchema>;
 export type EditItemInput = z.input<typeof editItemSchema>;
 export type ForgetItemInput = z.input<typeof forgetItemSchema>;
+
+/** Shown when stock was saved but the item could not be taken off the shopping list. */
+export const stillOnListMessage = (name: string) => `${name} was added but is still on your shopping list`;

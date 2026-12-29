@@ -113,7 +113,7 @@ async function memberInWorkspace(
 
 export async function addGroceryItem(
   input: AddGroceryItemInput,
-): Promise<ActionResult<{ itemId: string }>> {
+): Promise<ActionResult<{ itemId: string; stillOnList?: boolean }>> {
   return run("addGroceryItem", async () => {
     const { user } = await requireUser();
     const { workspaceId, name, category, target, quantity, expiresOn } = parseInput(
@@ -164,9 +164,21 @@ export async function addGroceryItem(
     });
 
     assertNoNameCollision("add grocery item", { error });
+    const item = data as { id: string; needed: boolean };
+
+    // Having it means it no longer needs buying. The stock is already saved, so a failure here is
+    // reported beside the success: failing the whole add would invite a retry that doubles it.
+    let stillOnList = false;
+    if (target === "stock" && item.needed) {
+      const cleared = await run("takeStockedItemOffList", async () => {
+        assertNoRpcError("take off list", await admin.rpc("grocery_set_needed", { p_id: item.id, p_needed: false }));
+        return {};
+      });
+      stillOnList = !cleared.ok;
+    }
 
     revalidatePath("/groceries");
-    return { itemId: (data as { id: string }).id };
+    return { itemId: item.id, ...(stillOnList ? { stillOnList } : {}) };
   });
 }
 

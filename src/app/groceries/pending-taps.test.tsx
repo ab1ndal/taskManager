@@ -398,7 +398,7 @@ describe("actions that check the stock version", () => {
   it("keeps the stepper off while an action that may remove the row is running", async () => {
     jest.mocked(finishItem).mockReturnValue(new Promise(() => {}));
     render(<Lists items={[newItem()]} />);
-    await menu("Finished — add to list");
+    await menu("Finished");
     plus();
     expect(count()).toBe("5");
     expect(screen.getByRole("button", { name: "Need" })).toBeDisabled();
@@ -408,7 +408,7 @@ describe("actions that check the stock version", () => {
     request.mockResolvedValue(reply({ ok: false, error: "nope" }));
     render(<Lists items={[newItem()]} />);
     plus();
-    await menu("Finished — just remove");
+    await menu("Finished");
     expect(finishItem).not.toHaveBeenCalled();
     expect(toast).toHaveBeenCalledTimes(1);
   });

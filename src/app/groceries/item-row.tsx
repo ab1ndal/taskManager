@@ -190,14 +190,9 @@ export function PantryRow({ item, today }: { item: GroceryItem; today: string })
           { label: "Record purchase", onSelect: () => setDialog("purchase"), icon: <Plus size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" /> },
           { label: "Edit item", onSelect: () => setDialog("edit"), icon: <Pencil size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" /> },
           {
-            label: "Finished — add to list",
+            label: "Finished",
             onSelect: () => call(() => finishItem({ itemId: item.id, keepOnList: true })),
             icon: <ListPlus size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" />,
-          },
-          {
-            label: "Finished — just remove",
-            onSelect: () => call(() => finishItem({ itemId: item.id, keepOnList: false })),
-            icon: <Check size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden="true" />,
           },
           {
             label: "Forget this item",

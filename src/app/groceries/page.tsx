@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { isCategorySlug, localToday, type CategorySlug } from "./categories";
 import { GroceriesClient } from "./groceries-client";
+import { recipeDraftSchema, type Recipe } from "./recipe-schema";
 import type { GroceryItem } from "./types";
 
 type LotRow = {
@@ -31,7 +32,7 @@ export default async function GroceriesPage({ searchParams }: { searchParams: Se
 
   // One canonical view per URL, so the active tab pill is never ambiguous. Shopping is the default:
   // it is the view with a deadline attached, because someone is standing in a shop.
-  if (view !== "stock" && view !== "buy") {
+  if (view !== "stock" && view !== "buy" && view !== "recipes") {
     const params = new URLSearchParams({ view: "buy" });
     if (workspace) params.set("workspace", workspace);
     redirect(`/groceries?${params}`);
@@ -80,10 +81,18 @@ export default async function GroceriesPage({ searchParams }: { searchParams: Se
 
   // Archived rows are loaded on purpose: they are the autocomplete history, and at a few hundred
   // rows for two people this is one query rather than a suggestions endpoint.
-  const { data: rows, error: rowsError } = await supabase
-    .from("grocery_items")
-    .select("id, name, category, needed, times_added, grocery_lots(id, quantity, expires_on, expiry_is_estimate, version)")
-    .eq("workspace_id", workspaceId);
+  // Every view loads together because switching between them is client-side.
+  const [{ data: rows, error: rowsError }, { data: recipeRows, error: recipesError }] = await Promise.all([
+    supabase
+      .from("grocery_items")
+      .select("id, name, category, needed, times_added, grocery_lots(id, quantity, expires_on, expiry_is_estimate, version)")
+      .eq("workspace_id", workspaceId),
+    supabase
+      .from("recipes")
+      .select("id, name, servings, note, ingredients, steps")
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false }),
+  ]);
   if (rowsError) throw new Error("Could not load grocery items", { cause: rowsError });
 
   const items: GroceryItem[] = (rows ?? []).map((row) => {
@@ -104,11 +113,21 @@ export default async function GroceriesPage({ searchParams }: { searchParams: Se
     };
   });
 
+  // The shopping list matters more than recipes do, so a failure here is shown in that view only.
+  if (recipesError) console.error("groceries: loading recipes failed", { error: recipesError.message });
+  const recipes: Recipe[] | null = recipesError ? null : (recipeRows ?? []).flatMap((row) => {
+    const draft = recipeDraftSchema.safeParse(row);
+    if (draft.success) return [{ ...draft.data, id: row.id as string }];
+    console.error("groceries: stored recipe is malformed", { id: row.id });
+    return [];
+  });
+
   return (
     <main className="pb-[env(safe-area-inset-bottom)]">
       <GroceriesClient
         workspaceId={workspaceId}
         items={items}
+        recipes={recipes}
         today={localToday()}
       />
     </main>

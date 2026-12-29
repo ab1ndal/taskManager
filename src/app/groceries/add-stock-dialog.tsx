@@ -2,12 +2,13 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Dialog } from "@/components/dialog";
+import { toast } from "@/components/toaster";
 import { GENERIC_ERROR } from "@/app/tasks/action-result";
 import { addGroceryItem } from "./actions";
 import { suggestGroceryCategory } from "./category-decision-action";
 import { GROCERY_CATEGORIES, isCategorySlug, type CategorySlug } from "./categories";
 import { suggestCategory } from "./category-suggest";
-import { addGroceryItemSchema } from "./schemas";
+import { addGroceryItemSchema, stillOnListMessage } from "./schemas";
 import { StockFields, type ExpiryMode } from "./stock-fields";
 
 /**
@@ -62,8 +63,9 @@ export function AddStockDialog({ workspaceId, name, category: knownCategory, onC
     startTransition(async () => {
       try {
         const result = await addGroceryItem(parsed.data);
-        if (result.ok) onAdded();
-        else setError(result.error);
+        if (!result.ok) { setError(result.error); return; }
+        if (result.stillOnList) toast(stillOnListMessage(name), "error");
+        onAdded();
       } catch (error) {
         console.error("grocery add rejected", error);
         setError(GENERIC_ERROR);

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 
 import { DictateSheet } from "./dictate-sheet";
 
-jest.mock("./actions", () => ({ addGroceryItem: jest.fn(async () => ({ ok: true, itemId: "g9" })), setNeeded: jest.fn(async () => ({ ok: true, itemId: "g9" })) }));
+jest.mock("./actions", () => ({ addGroceryItem: jest.fn(async () => ({ ok: true, itemId: "g9" })) }));
 jest.mock("./dictate-actions", () => ({ parseGroceryDictation: jest.fn(), parseGroceryReceipt: jest.fn() }));
 jest.mock("./shrink-photo", () => ({ shrinkPhoto: jest.fn(async (file: Blob) => file) }));
 jest.mock("@/components/toaster", () => ({ toast: jest.fn() }));
@@ -29,7 +29,7 @@ jest.mock("@/lib/use-audio-recorder", () => ({
   },
 }));
 
-import { addGroceryItem, setNeeded } from "./actions";
+import { addGroceryItem } from "./actions";
 import { parseGroceryDictation, parseGroceryReceipt } from "./dictate-actions";
 import { transcribeGroceryAudio } from "./transcribe-actions";
 import { toast } from "@/components/toaster";
@@ -470,7 +470,7 @@ describe("scan receipt", () => {
     expect(screen.queryByRole("button", { name: /scan receipt/i })).not.toBeInTheDocument();
   });
 
-  it("shows the match, then adds it and takes it off the shopping list", async () => {
+  it("shows the match and adds it only once confirmed", async () => {
     jest.mocked(parseGroceryReceipt).mockResolvedValue({ ok: true, items: [onions] });
     render(<DictateSheet workspaceId={WORKSPACE} target="stock" />);
     choosePhoto();
@@ -478,19 +478,28 @@ describe("scan receipt", () => {
     expect(addGroceryItem).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: /add 1 item/i }));
-    await waitFor(() => expect(setNeeded).toHaveBeenCalledWith({ itemId: "g9", needed: false }));
-    expect(addGroceryItem).toHaveBeenCalledWith(expect.objectContaining({ name: "Onions", quantity: 2, target: "stock" }));
+    await waitFor(() => expect(addGroceryItem).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Onions", quantity: 2, target: "stock" }),
+    ));
   });
 
-  it("leaves the shopping list alone when the match is renamed", async () => {
+  it("says so when an added item could not be taken off the shopping list", async () => {
+    jest.mocked(parseGroceryReceipt).mockResolvedValue({ ok: true, items: [onions] });
+    jest.mocked(addGroceryItem).mockResolvedValueOnce({ ok: true, itemId: "g9", stillOnList: true });
+    render(<DictateSheet workspaceId={WORKSPACE} target="stock" />);
+    choosePhoto();
+    fireEvent.click(await screen.findByRole("button", { name: /add 1 item/i }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining("still on your shopping list"), "error"));
+  });
+
+  it("treats a renamed match as a new item", async () => {
     jest.mocked(parseGroceryReceipt).mockResolvedValue({ ok: true, items: [onions] });
     render(<DictateSheet workspaceId={WORKSPACE} target="stock" />);
     choosePhoto();
     fireEvent.change(await screen.findByLabelText(/item name/i), { target: { value: "Shallots" } });
     expect(screen.getByText(/new item/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /add 1 item/i }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Added 1 item"));
-    expect(setNeeded).not.toHaveBeenCalled();
+    await waitFor(() => expect(addGroceryItem).toHaveBeenCalledWith(expect.objectContaining({ name: "Shallots" })));
   });
 
   it("says why a scan failed and lets it be retried", async () => {

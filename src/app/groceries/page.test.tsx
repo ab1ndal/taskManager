@@ -1,7 +1,9 @@
 import GroceriesPage from "./page";
 
 const query = { select: jest.fn(), eq: jest.fn() };
-const client = { auth: { getUser: async () => ({ data: { user: { id: "user" } }, error: null }) }, from: jest.fn(() => query) };
+const recipesOrder = jest.fn();
+const recipesQuery: Record<string, unknown> = { select: () => recipesQuery, eq: () => recipesQuery, order: recipesOrder };
+const client = { auth: { getUser: async () => ({ data: { user: { id: "user" } }, error: null }) }, from: jest.fn((table: string) => (table === "recipes" ? recipesQuery : query)) };
 jest.mock("@/lib/supabase/server", () => ({
   createClient: async () => client,
   getUser: async () => client.auth.getUser(),
@@ -9,7 +11,7 @@ jest.mock("@/lib/supabase/server", () => ({
 jest.mock("next/navigation", () => ({ redirect: jest.fn((url: string) => { throw new Error(url); }) }));
 jest.mock("./groceries-client", () => ({ GroceriesClient: () => null }));
 
-beforeEach(() => { jest.clearAllMocks(); query.select.mockReturnValue(query); });
+beforeEach(() => { jest.clearAllMocks(); query.select.mockReturnValue(query); recipesOrder.mockResolvedValue({ data: [], error: null }); });
 
 it("preserves workspace when canonicalizing the view", async () => {
   await expect(GroceriesPage({ searchParams: Promise.resolve({ workspace: "second" }) }))
@@ -65,4 +67,15 @@ it("maps each item's stock row onto it, and items without one to out of stock", 
     expect.objectContaining({ id: "milk", inStock: true, lotId: "lot", lotVersion: 4, quantity: 2, expiresOn: "2026-09-12", expiryIsEstimate: true }),
     expect.objectContaining({ id: "salt", inStock: false, lotId: null, lotVersion: null, quantity: null, expiresOn: null, expiryIsEstimate: false }),
   ]);
+});
+
+it("keeps the lists working when recipes cannot be loaded", async () => {
+  const logged = jest.spyOn(console, "error").mockImplementation(() => {});
+  query.eq.mockResolvedValueOnce({ data: [{ workspaces: { id: "home", kind: "household" } }], error: null });
+  query.eq.mockResolvedValueOnce({ data: [], error: null });
+  recipesOrder.mockResolvedValue({ data: null, error: { message: "no such table" } });
+  const page = await GroceriesPage({ searchParams: Promise.resolve({ view: "buy" }) });
+  expect(page.props.children.props.recipes).toBeNull();
+  expect(logged).toHaveBeenCalled();
+  logged.mockRestore();
 });

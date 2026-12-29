@@ -12,6 +12,8 @@ import { categoryLabel } from "./categories";
 import { OfflineBanner } from "./offline-banner";
 import { PantryRow, ShoppingRow } from "./item-row";
 import { usePendingItems } from "./pending-taps";
+import { RecipesView } from "./recipes-view";
+import type { Recipe } from "./recipe-schema";
 import { searchPantry } from "./search";
 import { groupByCategory, sortPantry, sortShopping, type SortMode } from "./sort";
 import type { GroceryItem } from "./types";
@@ -32,15 +34,19 @@ function chipClass(selected: boolean) {
 export function GroceriesClient({
   workspaceId,
   items: serverItems,
+  recipes,
   today,
 }: {
   workspaceId: string;
   items: GroceryItem[];
+  /** Null when they could not be loaded. */
+  recipes: Recipe[] | null;
   today: string;
 }) {
   const items = usePendingItems(serverItems);
-  // Both views come from `items`, which holds the whole household list, so switching is local.
-  const view = useSearchParams().get("view") === "stock" ? "stock" : "buy";
+  // Every view's data is already here, so switching is local.
+  const viewParam = useSearchParams().get("view");
+  const view = viewParam === "stock" || viewParam === "recipes" ? viewParam : "buy";
   const [purchase, setPurchase] = useState<GroceryItem | null>(null);
   const [sort, setSort] = useState<SortMode>("expiry");
   const [category, setCategory] = useState<string | null>(null);
@@ -86,12 +92,27 @@ export function GroceriesClient({
    */
   const showFilter = category !== null || inView.length > FILTER_THRESHOLD;
 
+  const tabs = (
+    <div className="flex gap-2 px-3 py-2 overflow-x-auto">
+      <TabPill href={`/groceries?${new URLSearchParams({ view: "buy", workspace: workspaceId })}`} label="Shopping list" matchKey="view" matchValue="buy" instant />
+      <TabPill href={`/groceries?${new URLSearchParams({ view: "stock", workspace: workspaceId })}`} label="Pantry" matchKey="view" matchValue="stock" instant />
+      <TabPill href={`/groceries?${new URLSearchParams({ view: "recipes", workspace: workspaceId })}`} label="Recipes" matchKey="view" matchValue="recipes" instant />
+    </div>
+  );
+
+  if (view === "recipes") {
+    return (
+      <div className="mx-auto w-full max-w-2xl">
+        {tabs}
+        <OfflineBanner />
+        <RecipesView workspaceId={workspaceId} recipes={recipes} items={items} />
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-2xl">
-      <div className="flex gap-2 px-3 py-2 overflow-x-auto">
-        <TabPill href={`/groceries?${new URLSearchParams({ view: "buy", workspace: workspaceId })}`} label="Shopping list" matchKey="view" matchValue="buy" instant />
-        <TabPill href={`/groceries?${new URLSearchParams({ view: "stock", workspace: workspaceId })}`} label="Pantry" matchKey="view" matchValue="stock" instant />
-      </div>
+      {tabs}
 
       <OfflineBanner />
 

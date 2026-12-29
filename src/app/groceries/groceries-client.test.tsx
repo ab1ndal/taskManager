@@ -21,6 +21,7 @@ jest.mock("./actions", () => ({
 // an ESM-only build jest cannot transform. Mocking the boundary these tests actually cross (same
 // pattern as "./actions" above) avoids pulling that dependency in at all.
 jest.mock("./dictate-actions", () => ({ parseGroceryDictation: jest.fn() }));
+jest.mock("./recipe-actions", () => ({}));
 
 import { GroceriesClient } from "./groceries-client";
 import type { GroceryItem } from "./types";
@@ -36,15 +37,21 @@ const items: GroceryItem[] = [
     quantity: null, expiresOn: null, expiryIsEstimate: false, timesAdded: 1, lotId: null, lotVersion: null },
 ];
 
-const props = { workspaceId: "11111111-1111-4111-8111-111111111111", items, today: "2026-09-06" };
+const props = { workspaceId: "11111111-1111-4111-8111-111111111111", items, recipes: [], today: "2026-09-06" };
 
 /** The client reads its view from the URL. */
-function page(view: "stock" | "buy", shown = items) {
+function page(view: "stock" | "buy" | "recipes", shown = items) {
   mockSearch = `view=${view}`;
   return <GroceriesClient {...props} items={shown} />;
 }
 
 describe("GroceriesClient", () => {
+  it("shows recipes in place of the grocery lists", () => {
+    render(page("recipes"));
+    expect(screen.getByRole("button", { name: "Add recipe" })).toBeInTheDocument();
+    expect(screen.queryByText("Milk")).not.toBeInTheDocument();
+  });
+
   it("shows in-stock items in the pantry view, archived excluded", () => {
     render(page("stock"));
     expect(screen.getByText("Rice")).toBeInTheDocument();
