@@ -9,6 +9,9 @@ A tenant container for tasks. A workspace may be of kind household or work.
 
 Membership
 Users gain access to a workspace through workspace_members.
+Joining is by invitation only (migration 038). Clients cannot write workspaces or workspace_members, except to
+delete their own membership. create_workspace and accept_workspace_invite do the writes and only the service role
+can call them.
 
 Task visibility
 A task is visible to a user only if there is a task_assignments row for that user.
@@ -25,6 +28,17 @@ id uuid primary key
 name text not null
 kind text not null, household or work
 created_at timestamptz not null
+
+### workspace_invites
+
+id uuid primary key
+workspace_id uuid not null references workspaces(id)
+email text not null, lowercase; unique per workspace
+invited_by_member_id uuid nullable references workspace_members(id)
+created_at timestamptz not null
+
+No RLS policy on purpose: only server actions read or write it. Accepting deletes the invite. Tests:
+supabase/tests/membership.sql.
 
 ### workspace_members
 

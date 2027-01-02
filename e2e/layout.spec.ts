@@ -95,7 +95,7 @@ test("controls inside the new task dialog meet the 44px touch minimum", async ({
 
 test("controls on the workspaces screen meet the 44px touch minimum", async ({ page }) => {
   await page.goto("/workspaces");
-  await expect(page.getByRole("heading", { name: "All Workspaces" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your Workspaces" })).toBeVisible();
 
   const undersized = await undersizedControls(page);
 

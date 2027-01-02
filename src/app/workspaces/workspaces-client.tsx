@@ -1,17 +1,22 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { createWorkspace } from "./actions";
+import { acceptInvite, createWorkspace } from "./actions";
 import { toast } from "@/components/toaster";
 import { WorkspaceCard, type WorkspaceCardData } from "./workspace-card";
 import { Dialog } from "@/components/dialog";
 
-interface WorkspacesClientProps {
-  workspaces: WorkspaceCardData[];
-  joinedIds: Set<string>;
+export interface ReceivedInvite {
+  id: string;
+  workspaceName: string;
 }
 
-export function WorkspacesClient({ workspaces, joinedIds }: WorkspacesClientProps) {
+interface WorkspacesClientProps {
+  workspaces: WorkspaceCardData[];
+  receivedInvites: ReceivedInvite[];
+}
+
+export function WorkspacesClient({ workspaces, receivedInvites }: WorkspacesClientProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"household" | "work">("household");
@@ -22,20 +27,21 @@ export function WorkspacesClient({ workspaces, joinedIds }: WorkspacesClientProp
     e.preventDefault();
     setFormError(null);
     startTransition(async () => {
-      try {
-        const ws = await createWorkspace(name, kind);
-        toast(`Workspace "${ws.name}" created`);
-        setModalOpen(false);
-        setName("");
-        setKind("household");
-      } catch (err) {
-        // Inline only. This fires while the dialog is open, and a toast behind an open dialog is
-        // inert — the same reason the task modals report inline. Reporting both also told the user
-        // about one failure twice, in two different wordings.
-        setFormError(
-          err instanceof Error ? err.message : "Failed to create workspace. Please try again."
-        );
-      }
+      const result = await createWorkspace(name, kind);
+      // Inline only. This fires while the dialog is open, and a toast behind an open dialog is
+      // inert — the same reason the task modals report inline.
+      if (!result.ok) return setFormError(result.error.replace(/^Invalid input: /, ""));
+      toast(`Workspace "${result.name}" created`);
+      setModalOpen(false);
+      setName("");
+      setKind("household");
+    });
+  };
+
+  const handleAccept = (invite: ReceivedInvite) => {
+    startTransition(async () => {
+      const result = await acceptInvite({ inviteId: invite.id });
+      toast(result.ok ? `Joined "${invite.workspaceName}"` : result.error, result.ok ? undefined : "error");
     });
   };
 
@@ -44,7 +50,7 @@ export function WorkspacesClient({ workspaces, joinedIds }: WorkspacesClientProp
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-xl font-semibold tracking-tight text-(--color-text-primary)">
-          All Workspaces
+          Your Workspaces
         </h2>
         <button
           onClick={() => setModalOpen(true)}
@@ -54,20 +60,41 @@ export function WorkspacesClient({ workspaces, joinedIds }: WorkspacesClientProp
         </button>
       </div>
 
-      {/* Directory list */}
+      {receivedInvites.length > 0 && (
+        <ul aria-label="Invites for you" className="flex flex-col gap-3 mb-6">
+          {receivedInvites.map((invite) => (
+            <li
+              key={invite.id}
+              className="rounded-sm border border-(--color-border) bg-(--color-surface) px-4 py-3 flex items-center justify-between gap-4"
+            >
+              <span className="min-w-0 text-sm text-(--color-text-primary)">
+                You are invited to <span className="font-semibold">{invite.workspaceName}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => handleAccept(invite)}
+                disabled={isPending}
+                aria-label={`Accept the invite to ${invite.workspaceName}`}
+                className="shrink-0 inline-flex items-center min-h-11 text-sm font-semibold px-4 py-2 rounded-sm bg-(--color-accent) text-(--color-text-on-accent) hover:bg-(--color-accent-hover) disabled:opacity-50 disabled:pointer-events-none transition-colors duration-150"
+              >
+                Accept
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {workspaces.length === 0 ? (
         <div className="py-12 text-center">
-          <p className="text-sm font-semibold text-(--color-text-primary) mb-1">
-            No workspaces yet
+          <p className="text-sm font-semibold text-(--color-text-primary) mb-1">No workspaces yet</p>
+          <p className="text-sm text-(--color-text-secondary)">
+            Create one, or ask a member of an existing one to invite you.
           </p>
-          <p className="text-sm text-(--color-text-secondary)">Create the first one!</p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          {/* The wrapper div existed only to carry a staggered animationDelay for an animation that
-              was never declared. */}
           {workspaces.map((ws) => (
-            <WorkspaceCard key={ws.id} workspace={ws} initialJoined={joinedIds.has(ws.id)} />
+            <WorkspaceCard key={ws.id} workspace={ws} />
           ))}
         </div>
       )}

@@ -111,27 +111,6 @@ need categories today — the issue is upstream, on add.
 - [ ] The canonicalizing redirect carries an invalid `?workspace=` through one pass before the
       validation rejects it. Cosmetic.
 
-## Known exposure: the public workspace directory (accepted 2026-09-06)
-
-`007_rls_security_definer.sql:134` makes `workspaces_select` `using (true)`, and
-`workspace_members_insert_self` constrains only `auth_user_id`, not which workspace. Any
-authenticated user can therefore join the Household workspace and read whatever membership alone
-protects. Production has `disable_signup: false` with email and Google enabled, so account creation
-is open to anyone.
-
-Today that exposes workspace names and kinds plus member display names. The grocery feature will
-make it household content, and because grocery authorization is membership, a self-joined outsider
-would get the same full read, write and permanent-delete access as a real member.
-
-The owner accepted this on 2026-09-06 after both the read and the write/delete scope were spelled
-out: the app is login-gated and only household members hold accounts. Members having full CRUD over
-the shared list is the intended design.
-
-- [ ] Cheapest mitigation, no code: disable new signups in the Supabase dashboard
-      (Authentication -> Sign In / Providers). Both users already have accounts.
-- [ ] Proper fix, if the app ever gains a third user: narrow `workspaces_select` to
-      `private.is_workspace_member(id)` and gate self-join behind an invite.
-
 ## iOS standalone: confirm resume event on device
 
 Confirm on device whether an app-switcher resume fires `pageshow{persisted:true}` on current iOS.

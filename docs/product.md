@@ -13,6 +13,10 @@ Used for household tasks
 Work workspace
 Used for work related tasks
 
+Anyone signed in can create a workspace. Only an invited person can join an existing one: a member enters
+their email on the Workspaces screen, and they accept there after signing in with that address. No email is
+sent. The last member cannot leave, because nobody could be invited back.
+
 A user can switch between workspaces or view all workspaces together. A user can assign the task to themselves or to another user in the workspace. Alternatively, the user can indicate that the task is shared.
 
 ## Task Types
