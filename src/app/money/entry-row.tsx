@@ -57,15 +57,15 @@ export function EntryRow({
   const waiting = useOutbox(workspaceId, mode);
 
   const toRow = (row: PastedRow): NewRow => {
-    const common = { date: row.date, description: row.description, amountCents: row.amountCents, memberId: memberId || null };
+    const common = { date: row.date, description: row.description, amountCents: row.amountCents };
     if (!isExpense || row.isRefund) {
       const incomeSource = row.isRefund ? "refund" : guessIncomeSource(row.description);
-      return { state: "sending", entry: { ...common, kind: "income", incomeSource, claim: incomeSource === "reimbursement" ? "office" : null } };
+      return { state: "sending", entry: { ...common, kind: "income", memberId: isExpense ? null : memberId || null, incomeSource, claim: incomeSource === "reimbursement" ? "office" : null } };
     }
     const category = row.category ?? guessCategory(row.description, past);
     return {
       state: category ? "sending" : "ask",
-      entry: { ...common, kind: "expense", category: category ?? "other", claim: category ? defaultClaim(category) : null, cardId: cardId || null, isUnplanned: false, isMajor: false },
+      entry: { ...common, kind: "expense", memberId: null, category: category ?? "other", claim: category ? defaultClaim(category) : null, cardId: cardId || null, isUnplanned: false, isMajor: false },
     };
   };
 
@@ -147,9 +147,12 @@ export function EntryRow({
             <option value={ADD_CARD}>Add a card…</option>
           </select>
         )}
-        <select aria-label={isExpense ? "Paid by" : "Received by"} className={`${field} w-auto! min-w-0`} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
-          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-        </select>
+        {/* Expenses are pooled, so only money in has a person. */}
+        {!isExpense && (
+          <select aria-label="Received by" className={`${field} w-auto! min-w-0`} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+            {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        )}
       </div>
 
       {newCard !== null && (

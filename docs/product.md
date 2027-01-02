@@ -261,8 +261,8 @@ A household logs what came in and what went out, by month. Only its members can 
 and added to, because entry often happens a month or two late.
 
 Entry works like a spreadsheet. One row is always ready: day, where or what, amount. Enter saves it in the background and
-starts the next row. Rows can be pasted from Excel, and saved cells are edited in place. Card and person are set once and
-stay. An amount can be a sum, and a minus is a refund.
+starts the next row. Rows can be pasted from Excel, and saved cells are edited in place. The card is set once and stays.
+Expenses are pooled, so none has a person; only money in says who received it. Who entered a row is always logged. An amount can be a sum, and a minus is a refund.
 
 The category comes from what the household bought before, so a known place fills itself in. When that says too little, the
 app asks with one tap and remembers the answer.

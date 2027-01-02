@@ -95,12 +95,14 @@ export function EditDialog({
               </select>
             </label>
           )}
-          <label className={label}>{expense ? "Paid by" : "Received by"}
-            <select className={field} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
-              <option value="">Not set</option>
-              {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          </label>
+          {!expense && (
+            <label className={label}>Received by
+              <select className={field} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+                <option value="">Not set</option>
+                {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            </label>
+          )}
           {expense && (
             <label className={label}>Card
               <select className={field} value={cardId} onChange={(e) => setCardId(e.target.value)}>

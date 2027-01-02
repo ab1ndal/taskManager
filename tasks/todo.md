@@ -7,7 +7,7 @@ Order set by the owner: database and entry first, then the old sheets, then the 
 only until the owner says to publish them: docs/superpowers/{plans,specs}/2027-01-01-money*.md in the main checkout.
 
 - [x] Invite-only households live (migration 038)
-- [x] Migration 039 applied to dev. Not applied to production yet; apply it before the code is served
+- [x] Migration 039 applied to dev. Applied to production on 2027-01-01
 - [x] Month screen as a sheet: day, what, amount; asks for a category only when unsure
 - AG Grid was rejected: pasting from Excel is in its paid edition only
 - [ ] Load the old sheets (git-ignored importer and review file in .superpowers/money-import)

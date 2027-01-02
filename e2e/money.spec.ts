@@ -41,6 +41,7 @@ test("rows go in like a spreadsheet, and only an unknown place asks for its cate
   await page.getByRole("button", { name: "Add card" }).click();
   await expect(page.getByLabel("Card", { exact: true }).locator("option:checked")).toHaveText("Blue card");
 
+  await expect(page.getByLabel("Paid by")).toHaveCount(0);
   await enter(page, "12", "corner bakery", "6.07+5.51");
   await expect(page.getByLabel("Amount of corner bakery")).toHaveValue("11.58");
   await expect(page.getByLabel("Category of corner bakery")).toHaveValue("restaurants");
