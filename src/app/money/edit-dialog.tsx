@@ -71,7 +71,7 @@ export function EditDialog({
     <Dialog open onClose={onClose} dismissible={!isPending} ariaLabelledBy="money-edit-title" className={dialogBox}>
       <form onSubmit={handleSave} className="flex flex-col gap-3">
         <h2 id="money-edit-title" className="text-base font-semibold">{expense ? "Edit expense" : "Edit money in"}</h2>
-        <label className={label}>What was it
+        <label className={label}>{expense ? "What was it" : "From"}
           <input className={field} value={description} onChange={(e) => setDescription(e.target.value)} required maxLength={200} />
         </label>
         <div className="grid grid-cols-2 gap-3">
@@ -88,7 +88,7 @@ export function EditDialog({
               </select>
             </label>
           ) : (
-            <label className={label}>Source
+            <label className={label}>Type
               <select className={field} value={incomeSource} onChange={(e) => setIncomeSource(e.target.value as IncomeSource)}>
                 {INCOME_SOURCES.map((s) => <option key={s.slug} value={s.slug}>{s.label}</option>)}
               </select>
@@ -133,7 +133,7 @@ export function EditDialog({
         )}
         {error && <p role="alert" className="rounded-sm bg-(--color-danger-surface) px-3 py-2 text-sm text-(--color-danger-text)">{error}</p>}
         <div className="flex items-center gap-2">
-          <button type="button" className={`${quietButton} mr-auto text-(--color-danger-text)`} disabled={isPending} onClick={() => setConfirming(true)}>Delete</button>
+          <button type="button" className={`${quietButton} mr-auto text-(--color-danger-text)! hover:underline`} disabled={isPending} onClick={() => setConfirming(true)}>Delete</button>
           <button type="button" className={quietButton} disabled={isPending} onClick={onClose}>Cancel</button>
           <button className={primaryButton} disabled={isPending}>{isPending ? "Saving…" : "Save"}</button>
         </div>

@@ -6,26 +6,28 @@ import { formatCents } from "./amount";
 import type { MoneyCategory } from "./categories";
 import { hueStyle, LOOK } from "./category-look";
 import styles from "./money.module.css";
-import { MONTH_HUES, monthLabel } from "./months";
+import { monthLabel } from "./months";
 import { share, type MonthSummary } from "./summary";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function MonthHeader({
-  month, today, summary, byCategory, hrefFor, children,
+  month, today, summary, byCategory, hrefFor, canJump, children,
 }: {
   month: string;
   today: string;
   summary: MonthSummary;
   byCategory: readonly (readonly [MoneyCategory, number])[];
   hrefFor: (month: string) => string;
+  canJump: boolean;
   children: React.ReactNode;
 }) {
   const year = Number(month.slice(0, 4));
   const thisMonth = today.slice(0, 7);
   const { receivedCents, spentCents, keptCents } = summary;
-  const whole = (cents: number) => formatCents(cents, { whole: true });
-  const arrow = `${styles.tab} grid size-11 shrink-0 place-items-center`;
+  // Under a dollar, "$0 over" would be wrong.
+  const whole = (cents: number) => formatCents(cents, { whole: cents === 0 || Math.abs(cents) >= 100 });
+  const arrow = `${styles.tab} grid size-11 rounded-sm shrink-0 place-items-center`;
   const nextYear = `${year + 1}-${month.slice(5)}`;
 
   return (
@@ -37,7 +39,7 @@ export function MonthHeader({
           {year < Number(thisMonth.slice(0, 4)) && (
             <Link href={hrefFor(nextYear > thisMonth ? thisMonth : nextYear)} aria-label={`Go to ${year + 1}`} className={arrow}><ChevronRight size={ICON_PRIMARY} strokeWidth={ICON_STROKE} aria-hidden /></Link>
           )}
-          <ol className={`${styles.tabs} ml-2 flex min-w-0 flex-1 overflow-x-auto py-1 sm:justify-between`}>
+          <ol className={`${styles.tabs} relative ml-2 flex min-w-0 flex-1 overflow-x-auto py-1 sm:justify-between`}>
             {MONTHS.map((name, i) => {
               const target = `${year}-${String(i + 1).padStart(2, "0")}`;
               if (target > thisMonth) return null;
@@ -47,9 +49,9 @@ export function MonthHeader({
                   <Link
                     href={hrefFor(target)} aria-label={monthLabel(target)} aria-current={isOpen ? "page" : undefined}
                     ref={isOpen ? (el) => el?.parentElement?.parentElement?.scrollTo({ left: el.offsetLeft - 120 }) : undefined}
-                    className={`${styles.tab} flex min-h-11 items-center gap-1.5 px-3 text-sm`}
+                    className={`${styles.tab} flex min-h-11 items-center rounded-sm px-3 text-sm`}
                   >
-                    <span aria-hidden className={`${styles.dot} size-2 rounded-full`} style={hueStyle(MONTH_HUES[i])} />{name}
+                    {name}
                   </Link>
                 </li>
               );
@@ -65,15 +67,15 @@ export function MonthHeader({
             <p className="mt-1 text-sm tabular-nums">
               {receivedCents === 0
                 ? "Add money in to see what you kept."
-                : `Spent ${whole(spentCents)}, ${share(spentCents, receivedCents)} of the ${whole(receivedCents)} that came in.`}
-              {summary.majorCents > 0 && ` ${whole(summary.majorCents)} more came from savings.`}
+                : `Spent ${formatCents(spentCents)}, ${share(spentCents, receivedCents)} of the ${formatCents(receivedCents)} that came in.`}
+              {summary.majorCents > 0 && ` Another ${formatCents(summary.majorCents)} came from savings and is not counted here.`}
             </p>
           </div>
           {children}
         </div>
 
         {/* The whole bar is the money that came in. The words above and the list below say the same. */}
-        <div aria-hidden className={`${styles.whole} mt-4 flex h-9 gap-px overflow-hidden rounded-sm`}>
+        {spentCents + receivedCents > 0 && <div aria-hidden className={`${styles.whole} mt-4 flex h-9 gap-px overflow-hidden rounded-sm`}>
           {byCategory.map(([category, cents]) => {
             const { hue, Icon } = LOOK[category];
             return (
@@ -82,8 +84,11 @@ export function MonthHeader({
               </span>
             );
           })}
-          {keptCents > 0 && <span className="basis-0" style={{ flexGrow: keptCents }} />}
-        </div>
+          {keptCents > 0 && (
+            <span className="grid min-w-0 basis-0 place-items-center overflow-hidden text-xs font-semibold" style={{ flexGrow: keptCents }}>{keptCents / receivedCents > 0.15 && "Kept"}</span>
+          )}
+        </div>}
+        {canJump && <a href="#where-it-went" className="-mb-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 lg:hidden">See where it went</a>}
       </div>
     </header>
   );

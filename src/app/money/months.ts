@@ -37,25 +37,13 @@ export function shortDay(date: string): string {
   return `${NAMES[Number(date.slice(5, 7)) - 1].slice(0, 3)} ${Number(date.slice(8))}`;
 }
 
-/** The month's weeks, Monday first, cut at the month's edges. */
-export function weeksOf(month: string): { from: string; to: string }[] {
-  const [year, number] = parts(month);
-  const last = daysInMonth(month);
-  const weeks: { from: string; to: string }[] = [];
-  for (let day = 1; day <= last; ) {
-    const weekday = (new Date(Date.UTC(year, number - 1, day)).getUTCDay() + 6) % 7;
-    const end = Math.min(last, day + 6 - weekday);
-    weeks.push({ from: dayIn(month, day), to: dayIn(month, end) });
-    day = end + 1;
-  }
-  return weeks;
-}
-
-/** January to December. Neighbours are far apart, so turning to another month is visible. */
-export const MONTH_HUES = [240, 350, 145, 305, 120, 90, 205, 35, 75, 55, 15, 165];
-
 /** "Tue 3". The month is already on the page. */
 export function weekDay(date: string): string {
   const name = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
   return `${name} ${Number(date.slice(8))}`;
+}
+
+/** "Tue, Nov 3", for a heading that stands on its own. */
+export function dayLabel(date: string): string {
+  return `${weekDay(date).split(" ")[0]}, ${shortDay(date)}`;
 }

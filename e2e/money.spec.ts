@@ -28,7 +28,7 @@ async function enter(page: Page, day: string, what: string, amount: string, name
   }
 }
 /** The saved entry: its cells on a wide screen, one row to tap on a phone. */
-const row = (page: Page, name: string, amount: string) => page.getByRole("button", { name: `Edit ${name}, ${amount}`, exact: true });
+const row = (page: Page, name: string, amount: string) => page.getByRole("button", { name: new RegExp(`^Edit ${name}, ${amount.replace(".", "\\.")},`) });
 async function expectSaved(page: Page, name: string, amount: string) {
   if (isPhone()) await expect(row(page, name, amount)).toBeVisible();
   else await expect(page.getByLabel(`Amount of ${name}`, { exact: true })).toHaveValue(amount);
@@ -154,11 +154,25 @@ test("a date comes from the calendar or the arrow keys, and stays for the next r
   await expect(day).toHaveValue("10/30");
 });
 
+test("a pair with the same day and amount is pointed out until dismissed, and both are kept", async ({ page }) => {
+  await page.goto("/money?month=2026-11");
+  await enter(page, "3", "pizza", "18");
+  await expectSaved(page, "pizza", "18.00");
+  await enter(page, "3", "pizza slice", "18");
+  await enter(page, "4", "pizza dinner", "9");
+  const warning = page.getByText(/pizza slice, Nov 3, \$18\.00 has the same day and amount as pizza/);
+  await expectSaved(page, "pizza dinner", "9.00");
+  await expect(warning).toBeVisible();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(warning).toBeHidden();
+  expect(await saved()).toHaveLength(3);
+});
+
 test("another month opens from its tab", async ({ page }) => {
   await page.goto("/money?month=2026-11");
   await page.getByRole("link", { name: "August 2026" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /in August$/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "August 2026" })).toBeInViewport();
+  await expect(page.getByRole("link", { name: "August 2026" })).toBeInViewport({ ratio: 1 });
 });
 
 async function check(page: Page) {
@@ -193,7 +207,7 @@ for (const scheme of ["light", "dark"] as const) {
     if (error) throw error;
     await page.goto("/money?month=2026-11");
     await expectSaved(page, "Phone screen", "204.75");
-    await expect(page.getByText("Spent $1,980, 47% of the $4,200 that came in.")).toBeVisible();
+    await expect(page.getByText("Spent $1,980.40, 47% of the $4,200.00 that came in.")).toBeVisible();
     await check(page);
     await page.screenshot({ path: `test-results/money-${test.info().project.name}-${scheme}-month.png`, fullPage: true });
     await enter(page, "12", "Lotus", "20");

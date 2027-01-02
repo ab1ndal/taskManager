@@ -36,6 +36,11 @@ export const INCOME_SOURCE_SLUGS = INCOME_SOURCES.map((s) => s.slug) as [IncomeS
 export const CLAIMS = ["office", "medical"] as const;
 export type Claim = (typeof CLAIMS)[number];
 
+/** A claim a person set by hand outlives a change of category; one that came with the category follows it. */
+export function claimAfter(entry: { category: MoneyCategory; claim: Claim | null }, next: MoneyCategory): Claim | null {
+  return entry.claim === defaultClaim(entry.category) ? defaultClaim(next) : entry.claim;
+}
+
 export function categoryLabel(slug: MoneyCategory): string {
   return MONEY_CATEGORIES.find((c) => c.slug === slug)!.label;
 }
