@@ -1,36 +1,53 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
+import { Briefcase, MoreHorizontal, PiggyBank, Stethoscope, Zap } from "lucide-react";
 import { useState } from "react";
 
 import { ICON_SECONDARY, ICON_STROKE } from "@/components/icon";
 import { toast } from "@/components/toaster";
 import { updateEntry } from "./actions";
 import { parseAmount } from "./amount";
-import { defaultClaim, INCOME_SOURCES, MONEY_CATEGORIES, type IncomeSource, type MoneyCategory } from "./categories";
+import { defaultClaim, MONEY_CATEGORIES, type MoneyCategory } from "./categories";
+import { CategoryIcon } from "./category-look";
 import type { EntryInput } from "./entry-schema";
-import { shortDay } from "./months";
-import type { Entry } from "./types";
-import { iconButton } from "./ui";
+import styles from "./money.module.css";
+import { weekDay } from "./months";
+import type { Card, Entry, Expense } from "./types";
+import { columns, iconButton } from "./ui";
 
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-function toInput(entry: Entry): EntryInput {
-  const { date, amountCents, description, memberId, claim } = entry;
-  const common = { date, amountCents, description, memberId, claim };
-  return entry.kind === "expense"
-    ? { ...common, kind: "expense", category: entry.category, cardId: entry.cardId, isUnplanned: entry.isUnplanned, isMajor: entry.isMajor }
-    : { ...common, kind: "income", incomeSource: entry.incomeSource };
+function toInput({ date, amountCents, description, memberId, claim, category, cardId, isUnplanned, isMajor }: Expense): EntryInput {
+  return { kind: "expense", date, amountCents, description, memberId, claim, category, cardId, isUnplanned, isMajor };
 }
 
-/** A saved entry as cells. Leaving a cell, or Enter, saves it; Escape puts the old value back. */
+const rowColour = (entry: Entry) =>
+  entry.claim === "office" ? styles.office : entry.kind === "expense" && entry.isUnplanned ? styles.unplanned : "";
+
+/** An entry as one thing to tap. For phones, and for money in, where there is no room for cells. */
+export function EntryButton({ entry, detail, onOpen }: { entry: Entry; detail: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button" onClick={onOpen} aria-label={`Edit ${entry.description}, ${money(entry.amountCents)}`}
+      className={`flex min-h-14 w-full items-center gap-3 border-b border-(--color-border) px-2 py-2 text-left transition-colors duration-150 hover:bg-(--color-surface-sunken) active:bg-(--color-surface-sunken) ${rowColour(entry)}`}
+    >
+      <CategoryIcon of={entry} size={36} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-base sm:text-sm">{entry.description}</span>
+        <span className="flex items-center gap-1 text-xs opacity-90"><span className="truncate">{detail}</span><Marks entry={entry} /></span>
+      </span>
+      <span className="text-base font-semibold tabular-nums sm:text-sm">{money(entry.amountCents)}</span>
+    </button>
+  );
+}
+
+/** A saved expense as cells. Leaving a cell, or Enter, saves it; Escape puts the old value back. */
 export function SavedRow({
-  workspaceId, entry, className, marks, onMore,
+  workspaceId, entry, cards, onMore,
 }: {
   workspaceId: string;
-  entry: Entry;
-  className: string;
-  marks: React.ReactNode;
+  entry: Expense;
+  cards: readonly Card[];
   onMore: () => void;
 }) {
   const save = async (change: Partial<EntryInput>): Promise<boolean> => {
@@ -39,34 +56,53 @@ export function SavedRow({
     if (!result.ok) toast(result.error.replace(/^Invalid input: /, ""), "error");
     return result.ok;
   };
-  const kind = entry.kind === "expense" ? entry.category : entry.incomeSource;
-  const quiet = "h-11 min-w-0 rounded-sm border border-transparent bg-transparent text-base sm:text-sm hover:border-current/30 focus:border-current/50";
+  const cell = "h-11 min-w-0 rounded-sm border border-transparent bg-transparent text-sm transition-colors duration-150 hover:border-current/30 focus:border-current/50";
 
   return (
-    <li className={`grid grid-cols-[3.25rem_minmax(0,1fr)_5.5rem_2.75rem] items-center gap-x-1 border-b border-(--color-border) text-sm sm:grid-cols-[3.5rem_minmax(0,1fr)_11rem_6.5rem_2.75rem] ${className}`}>
-      <span className="pl-1">{shortDay(entry.date)}</span>
-      <Cell key={`w-${entry.description}`} name={`What, ${entry.description}`} value={entry.description} className={`${quiet} w-full px-1`}
-        read={(text) => (text.trim() ? { description: text.trim() } : null)} save={save} />
-      <span className="flex min-w-0 items-center max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2">
-        <select
-          aria-label={`${entry.kind === "expense" ? "Category" : "Source"} of ${entry.description}`}
-          className={`${quiet} field-sizing-content shrink`}
-          value={kind}
-          onChange={(e) => void save(entry.kind === "expense"
-            ? { category: e.target.value as MoneyCategory, claim: defaultClaim(e.target.value as MoneyCategory) }
-            : { incomeSource: e.target.value as IncomeSource, claim: e.target.value === "reimbursement" ? "office" : null })}
-        >
-          {(entry.kind === "expense" ? MONEY_CATEGORIES : INCOME_SOURCES).map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
-        </select>
-        {marks}
-      </span>
-      <Cell key={`a-${entry.amountCents}`} name={`Amount of ${entry.description}`} value={money(entry.amountCents)} className={`${quiet} w-full px-1 text-right font-semibold tabular-nums max-sm:col-start-3 max-sm:row-start-1`}
+    <div className={`${columns} border-b border-(--color-border) text-sm ${rowColour(entry)}`}>
+      <span className="pl-2 tabular-nums">{weekDay(entry.date)}</span>
+      <Cell key={`a-${entry.amountCents}`} name={`Amount of ${entry.description}`} value={money(entry.amountCents)} className={`${cell} w-full px-2 text-right font-semibold tabular-nums`}
         read={(text) => { const amountCents = parseAmount(text); return amountCents === null ? null : { amountCents }; }} save={save} />
-      <button type="button" aria-label={`More for ${entry.description}`} onClick={onMore} className={`${iconButton} text-current max-sm:col-start-4 max-sm:row-start-1`}>
+      <span className="flex min-w-0 items-center pl-2">
+        <CategoryIcon of={entry} size={28} />
+        <select
+          aria-label={`Category of ${entry.description}`} className={`${cell} w-full cursor-pointer appearance-none truncate px-2`} value={entry.category}
+          onChange={(e) => void save({ category: e.target.value as MoneyCategory, claim: defaultClaim(e.target.value as MoneyCategory) })}
+        >
+          {MONEY_CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
+        </select>
+      </span>
+      <span className="flex min-w-0 items-center">
+        <Cell key={`w-${entry.description}`} name={`Description, ${entry.description}`} value={entry.description} className={`${cell} w-full truncate px-2`}
+          read={(text) => (text.trim() ? { description: text.trim() } : null)} save={save} />
+        <Marks entry={entry} />
+      </span>
+      <select aria-label={`Card of ${entry.description}`} className={`${cell} w-full cursor-pointer appearance-none truncate px-2`} value={entry.cardId ?? ""} onChange={(e) => void save({ cardId: e.target.value || null })}>
+        <option value="">No card</option>
+        {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        {entry.cardId && !cards.some((c) => c.id === entry.cardId) && <option value={entry.cardId}>Old card</option>}
+      </select>
+      <button type="button" aria-label={`More for ${entry.description}`} onClick={onMore} className={iconButton}>
         <MoreHorizontal size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden />
       </button>
-    </li>
+    </div>
   );
+}
+
+/** Colour is decoration; the icon and word carry the meaning. */
+function Marks({ entry }: { entry: Entry }) {
+  if (entry.kind === "income") return null;
+  const marks = [
+    entry.claim === "office" && entry.category !== "office" && (["Office", Briefcase] as const),
+    entry.claim === "medical" && (["To claim", Stethoscope] as const),
+    entry.isUnplanned && (["Unplanned", Zap] as const),
+    entry.isMajor && (["From savings", PiggyBank] as const),
+  ].filter((m) => m !== false);
+  return marks.map(([name, Icon]) => (
+    <span key={name} className="inline-flex shrink-0 items-center gap-1 px-1 text-xs font-semibold whitespace-nowrap">
+      <Icon size={14} strokeWidth={ICON_STROKE} aria-hidden /> {name}
+    </span>
+  ));
 }
 
 function Cell({

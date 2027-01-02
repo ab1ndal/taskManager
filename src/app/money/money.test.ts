@@ -7,7 +7,7 @@ import { addMonths, daysInMonth, isMonth, monthRange, weeksOf } from "./months";
 import { readPasted } from "./pasted";
 import { parseLine } from "./quick-line";
 import { findDuplicate, guessCategory, guessIncomeSource } from "./suggest";
-import { summarizeMonth } from "./summary";
+import { share, summarizeMonth } from "./summary";
 import type { Entry, PastExpense } from "./types";
 
 describe("slugs", () => {
@@ -145,4 +145,8 @@ describe("readPasted", () => {
       failed: [{ text: "Date Amount What" }],
     });
   });
+});
+
+it("gives shares like the old sheet, and none of nothing", () => {
+  expect([share(2500, 10000), share(-500, 1000), share(100, 0)]).toEqual(["25%", "-50%", ""]);
 });

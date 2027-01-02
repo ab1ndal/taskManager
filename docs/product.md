@@ -260,9 +260,11 @@ screen instead of a misleading empty list.
 A household logs what came in and what went out, by month. Only its members can see it. Any past month can be opened
 and added to, because entry often happens a month or two late.
 
-Entry works like a spreadsheet. One row is always ready: day, where or what, amount. Enter saves it in the background and
-starts the next row. Rows can be pasted from Excel, and saved cells are edited in place. Card and person are set once and
-stay. An amount can be a sum, and a minus is a refund.
+Entry works like a spreadsheet. One panel adds both expenses and money in: date, amount,
+where or what, card. The category shows inside the panel as soon as it is known. On a wide screen saved expenses are a
+table edited in its cells (date, amount, category, description, card); on a phone each is one row to tap. Enter saves it in the background and
+starts the next row. Rows can be pasted from Excel, and saved cells are edited in place. The card is set once and stays.
+Expenses are pooled, so none has a person; only money in says who received it. Who entered a row is logged from their sign-in and not shown. An amount can be a sum, and a minus is a refund.
 
 The category comes from what the household bought before, so a known place fills itself in. When that says too little, the
 app asks with one tap and remembers the answer.
@@ -271,5 +273,5 @@ No expense may be lost. A row stays on the device until the server confirms it, 
 with its reason, and a possible duplicate is added and pointed out, never dropped.
 
 Office costs count in the month and are also totalled for claiming. Medical costs are marked to claim the same way.
-Costs paid from savings are listed but not counted in the month. Each month has its own colour; labels and icons carry
+Costs paid from savings are listed but not counted in the month. Months are tabs, each with its own colour; labels and icons carry
 the meaning.

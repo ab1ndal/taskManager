@@ -107,6 +107,6 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function useOutbox(workspaceId: string, mode: Mode): Waiting[] {
-  return useSyncExternalStore(subscribe, read, () => NONE).filter((r) => r.workspaceId === workspaceId && r.mode === mode);
+export function useOutbox(workspaceId: string): Waiting[] {
+  return useSyncExternalStore(subscribe, read, () => NONE).filter((r) => r.workspaceId === workspaceId);
 }

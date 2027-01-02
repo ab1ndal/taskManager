@@ -40,7 +40,6 @@ export function EditDialog({
   const [isPending, startTransition] = useTransition();
 
   const canClaim = expense !== null || incomeSource === "reimbursement";
-  const enteredBy = members.find((m) => m.id === entry.enteredById)?.name;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,12 +94,14 @@ export function EditDialog({
               </select>
             </label>
           )}
-          <label className={label}>{expense ? "Paid by" : "Received by"}
-            <select className={field} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
-              <option value="">Not set</option>
-              {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          </label>
+          {!expense && (
+            <label className={label}>Received by
+              <select className={field} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+                <option value="">Not set</option>
+                {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            </label>
+          )}
           {expense && (
             <label className={label}>Card
               <select className={field} value={cardId} onChange={(e) => setCardId(e.target.value)}>
@@ -130,9 +131,6 @@ export function EditDialog({
             </label>
           </div>
         )}
-        <p className="text-sm text-(--color-text-secondary)">
-          Added {enteredBy ? `by ${enteredBy} ` : ""}on {shortDay(entry.enteredAt.slice(0, 10))}, {entry.enteredAt.slice(0, 4)}.
-        </p>
         {error && <p role="alert" className="rounded-sm bg-(--color-danger-surface) px-3 py-2 text-sm text-(--color-danger-text)">{error}</p>}
         <div className="flex items-center gap-2">
           <button type="button" className={`${quietButton} mr-auto text-(--color-danger-text)`} disabled={isPending} onClick={() => setConfirming(true)}>Delete</button>

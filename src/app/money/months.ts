@@ -50,3 +50,12 @@ export function weeksOf(month: string): { from: string; to: string }[] {
   }
   return weeks;
 }
+
+/** January to December. Neighbours are far apart, so turning to another month is visible. */
+export const MONTH_HUES = [240, 350, 145, 305, 120, 90, 205, 35, 75, 55, 15, 165];
+
+/** "Tue 3". The month is already on the page. */
+export function weekDay(date: string): string {
+  const name = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+  return `${name} ${Number(date.slice(8))}`;
+}
