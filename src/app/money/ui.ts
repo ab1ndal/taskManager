@@ -8,5 +8,6 @@ export const quietButton =
   "inline-flex items-center justify-center min-h-11 rounded-sm px-3 text-sm font-semibold text-(--color-text-secondary) hover:text-(--color-text-primary) disabled:opacity-50 disabled:pointer-events-none transition-colors duration-150";
 export const dialogBox =
   "m-auto w-full max-w-2xl max-h-[92dvh] overflow-y-auto overscroll-contain rounded-lg border border-(--color-border) bg-(--color-surface) p-4 sm:p-6 text-(--color-text-primary) shadow-xl backdrop:bg-(--color-scrim) max-sm:mb-0 max-sm:max-w-full max-sm:rounded-b-none max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))]";
-export const iconButton =
-  "grid size-11 place-items-center rounded-sm text-(--color-text-secondary) hover:text-(--color-text-primary) disabled:opacity-50 disabled:pointer-events-none transition-colors duration-150";
+/** Date, amount, category, description, and for expenses on a wide screen the card. The entry row and the saved rows share it, so they line up. */
+export const columns = "grid grid-cols-[3.25rem_5.25rem_6.25rem_minmax(0,1fr)] gap-x-1";
+export const wideColumns = "sm:grid-cols-[4rem_6.5rem_9.5rem_minmax(0,1fr)_7.5rem]";

@@ -19,12 +19,12 @@ test.beforeEach(clear);
 test.afterEach(clear);
 
 const sheet = (page: Page, name: "New expense" | "New money in" = "New expense") => page.getByRole("group", { name });
-/** Day, Tab, what, Tab, amount, Enter: the keys a person would press in Excel. */
+/** Day, Tab, amount, Tab, description, Enter: the keys a person would press in Excel. */
 async function enter(page: Page, day: string, what: string, amount: string, name?: "New money in") {
   await sheet(page, name).getByLabel("Day").click();
-  for (const text of [day, what, amount]) {
+  for (const text of [day, amount, what]) {
     await page.keyboard.type(text);
-    await page.keyboard.press(text === amount ? "Enter" : "Tab");
+    await page.keyboard.press(text === what ? "Enter" : "Tab");
   }
 }
 async function saved() {
@@ -52,6 +52,10 @@ test("rows go in like a spreadsheet, and only an unknown place asks for its cate
   await expect(page.getByLabel("Category of corner bakery")).toHaveValue("restaurants");
   await expect(sheet(page).getByLabel("Day")).toBeFocused();
 
+  const isPhone = test.info().project.name !== "chromium";
+  if (isPhone) await expect(page.getByRole("listitem").filter({ hasText: "Blue card" })).toBeVisible();
+  else await expect(page.getByLabel("Card of corner bakery").locator("option:checked")).toHaveText("Blue card");
+
   await enter(page, "13", "Saffron", "20");
   const ask = page.getByRole("region", { name: "What is Saffron?" });
   await expect(ask).toBeVisible();
@@ -71,7 +75,7 @@ test("rows go in like a spreadsheet, and only an unknown place asks for its cate
 
 test("rows pasted from Excel are saved, and a line that cannot be read stays", async ({ page }) => {
   await page.goto("/money?month=2026-11");
-  await sheet(page).getByLabel("What").evaluate((input) => {
+  await sheet(page).getByLabel("Description").evaluate((input) => {
     const data = new DataTransfer();
     data.setData("text/plain", "Date\tAmount\tWhat\n11/3/2026\t$6.07\tCorner bakery\n11/4/2026\t2,400.00\tRent");
     input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
@@ -118,10 +122,12 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     const id = await householdId();
     const base = { workspace_id: id, kind: "expense", batch_id: crypto.randomUUID(), category: "office" };
+    const card = await adminClient().from("money_cards").insert({ workspace_id: id, name: "Blue card" }).select("id").single();
+    if (card.error) throw card.error;
     const { error } = await adminClient().from("money_entries").insert([
       { ...base, entry_date: "2026-11-03", amount_cents: 123456, description: "A very long description of a client parking garage downtown", claim: "office", is_unplanned: false, batch_index: 0 },
       { ...base, kind: "income", category: null, income_source: "salary", entry_date: "2026-11-02", amount_cents: 300000, description: "Salary", claim: null, is_unplanned: false, batch_index: 2 },
-      { ...base, entry_date: "2026-11-04", amount_cents: 20475, description: "Phone screen", category: "shopping", claim: null, is_unplanned: true, batch_index: 1 },
+      { ...base, entry_date: "2026-11-04", amount_cents: 20475, description: "Phone screen", category: "shopping", card_id: card.data.id, claim: null, is_unplanned: true, batch_index: 1 },
     ]);
     if (error) throw error;
     await page.goto("/money?month=2026-11");

@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { toast } from "@/components/toaster";
 import { addCard } from "./actions";
 import { formatCents, parseAmount } from "./amount";
-import { defaultClaim, MONEY_CATEGORIES, type MoneyCategory } from "./categories";
+import { categoryLabel, defaultClaim, incomeSourceLabel, MONEY_CATEGORIES, type IncomeSource, type MoneyCategory } from "./categories";
 import type { EntryInput } from "./entry-schema";
 import { dayIn, daysInMonth, shortDay } from "./months";
 import { answer, discard, enqueue, retryAll, useOutbox, type NewRow, type Waiting } from "./outbox";
@@ -13,7 +13,7 @@ import { readPasted, type PastedRow } from "./pasted";
 import { parseLine } from "./quick-line";
 import { findDuplicate, guessCategory, guessIncomeSource } from "./suggest";
 import type { Card, Entry, Member, Mode, PastExpense } from "./types";
-import { field, label, quietButton } from "./ui";
+import { columns, field, label, quietButton, wideColumns } from "./ui";
 
 const ADD_CARD = "add";
 /** The card this person last entered here, so coming back halfway through a statement carries on with it. */
@@ -26,7 +26,7 @@ function lastCard(entries: readonly Entry[], me: string): string {
 const isDay = (text: string) => /^\d{1,2}(\/\d{1,2})?$/.test(text);
 
 /**
- * The sheet's always-ready row: day, what, amount. Enter saves in the background and starts the next one.
+ * The sheet's always-ready row: day, amount, description. Enter saves in the background and starts the next one.
  * The category comes from what the household bought before, and is asked for only when that says too little.
  */
 export function EntryRow({
@@ -87,7 +87,7 @@ export function EntryRow({
     setProblem(null);
     if (!what.trim()) return whatRef.current?.focus();
     if (!isDay(day.trim())) return fail("Enter the day as 12, or 11/3 for another month.", dayRef);
-    // A whole line typed or dictated into "What" also works, so an empty amount is not yet a mistake.
+    // A whole line typed or dictated into the description also works, so an empty amount is not yet a mistake.
     if (!amount.trim() && parseAmount(/(\S+)\s*$/.exec(what)![1]) === null) return amountRef.current?.focus();
     if (amount.trim() && parseAmount(amount.replace(/^\s*-/, "")) === null) return fail("That amount does not work out. Check it.", amountRef);
     if (!day.includes("/") && (Number(day) < 1 || Number(day) > daysInMonth(month))) return fail("That date does not exist.", dayRef);
@@ -109,6 +109,9 @@ export function EntryRow({
     addRows(rows, failed.map((line) => ({ state: "unread", ...line })));
   };
 
+  const grid = `${columns} ${isExpense ? wideColumns : ""}`;
+  const guessed = isExpense ? guessCategory(what, past) : guessIncomeSource(what);
+  const guess = !what.trim() ? "Automatic" : !guessed ? "Will ask" : isExpense ? categoryLabel(guessed as MoneyCategory) : incomeSourceLabel(guessed as IncomeSource);
   const asked = waiting.find((w) => w.state === "ask");
   const failed = waiting.filter((w) => w.state === "failed");
   const unread = waiting.filter((w) => w.state === "unread");
@@ -118,8 +121,10 @@ export function EntryRow({
   return (
     <div className="pb-2">
       {/* The cells carry their own names for screen readers. */}
-      <div aria-hidden className="grid grid-cols-[3.75rem_minmax(0,1fr)_7rem] gap-1 pt-2 pb-1 text-xs font-semibold text-(--color-text-secondary)">
-        <span className="px-2">Day</span><span className="px-3">{isExpense ? "Where or what" : "What"}</span><span className="px-2 text-right">Amount</span>
+      <div aria-hidden className={`${grid} pt-2 pb-1 text-xs font-semibold text-(--color-text-secondary)`}>
+        <span className="px-1">Date</span><span className="px-1 text-right">Amount</span>
+        <span className="px-2">{isExpense ? "Category" : "Source"}</span><span className="px-1">Description</span>
+        {isExpense && <span className="px-2 max-sm:hidden">Card</span>}
       </div>
       <div
         role="group" aria-label={isExpense ? "New expense" : "New money in"} onPaste={paste}
@@ -128,19 +133,18 @@ export function EntryRow({
           e.preventDefault();
           submit();
         }}
-        className="grid grid-cols-[3.75rem_minmax(0,1fr)_7rem] gap-1"
+        className={`${grid} items-center gap-y-1`}
       >
         {/* A press would place the caret and drop the selection, and "12" would become "112". */}
-        <input ref={dayRef} aria-label="Day" className={`${field} px-2`} value={day} onChange={(e) => setDay(e.target.value)} onFocus={(e) => e.target.select()} onMouseDown={(e) => { e.preventDefault(); e.currentTarget.focus(); e.currentTarget.select(); }} autoComplete="off" enterKeyHint="next" />
-        <input ref={whatRef} aria-label="What" placeholder={isExpense ? "Saffron" : "Salary"} className={field} value={what} onChange={(e) => setWhat(e.target.value)} maxLength={220} autoComplete="off" enterKeyHint="next" />
-        <input ref={amountRef} aria-label="Amount" placeholder="24.50" className={`${field} px-2 text-right tabular-nums`} value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" enterKeyHint="done" />
-      </div>
-
-      {/* Set once for a whole statement. */}
-      <div className="mt-1 flex items-center gap-1">
+        <input ref={dayRef} aria-label="Day" className={`${field} px-1!`} value={day} onChange={(e) => setDay(e.target.value)} onFocus={(e) => e.target.select()} onMouseDown={(e) => { e.preventDefault(); e.currentTarget.focus(); e.currentTarget.select(); }} autoComplete="off" enterKeyHint="next" />
+        <input ref={amountRef} aria-label="Amount" placeholder="24.50" className={`${field} px-1! text-right tabular-nums`} value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" enterKeyHint="next" />
+        {/* Shown, not asked: it follows the description. */}
+        <span className="truncate px-2 text-base text-(--color-text-secondary) sm:text-sm">{guess}</span>
+        <input ref={whatRef} aria-label="Description" placeholder={isExpense ? "Saffron" : "Salary"} className={`${field} px-1!`} value={what} onChange={(e) => setWhat(e.target.value)} maxLength={220} autoComplete="off" enterKeyHint="done" />
+        {/* Set once for a whole statement. On a phone it takes the line below. */}
         {isExpense && (
           <select
-            aria-label="Card" className={`${field} w-auto! min-w-0`} value={newCard === null ? cardId : ADD_CARD}
+            aria-label="Card" className={`${field} px-2! max-sm:col-span-3`} value={newCard === null ? cardId : ADD_CARD}
             onChange={(e) => {
               setNewCard(e.target.value === ADD_CARD ? "" : null);
               if (e.target.value !== ADD_CARD) setCardId(e.target.value);
@@ -151,13 +155,14 @@ export function EntryRow({
             <option value={ADD_CARD}>Add a card…</option>
           </select>
         )}
-        {/* Expenses are pooled, so only money in has a person. */}
-        {!isExpense && (
-          <select aria-label="Received by" className={`${field} w-auto! min-w-0`} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
-            {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        )}
       </div>
+
+      {/* Expenses are pooled, so only money in has a person. */}
+      {!isExpense && (
+        <select aria-label="Received by" className={`${field} mt-1 w-auto!`} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+      )}
 
       {newCard !== null && (
         <form

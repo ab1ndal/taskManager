@@ -1,17 +1,15 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 
-import { ICON_SECONDARY, ICON_STROKE } from "@/components/icon";
 import { toast } from "@/components/toaster";
 import { updateEntry } from "./actions";
 import { parseAmount } from "./amount";
 import { defaultClaim, INCOME_SOURCES, MONEY_CATEGORIES, type IncomeSource, type MoneyCategory } from "./categories";
 import type { EntryInput } from "./entry-schema";
 import { shortDay } from "./months";
-import type { Entry } from "./types";
-import { iconButton } from "./ui";
+import type { Card, Entry } from "./types";
+import { columns, wideColumns } from "./ui";
 
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -23,12 +21,13 @@ function toInput(entry: Entry): EntryInput {
     : { ...common, kind: "income", incomeSource: entry.incomeSource };
 }
 
-/** A saved entry as cells. Leaving a cell, or Enter, saves it; Escape puts the old value back. */
+/** A saved entry as cells. Leaving a cell, or Enter, saves it; Escape puts the old value back. The date opens the rest. */
 export function SavedRow({
-  workspaceId, entry, className, marks, onMore,
+  workspaceId, entry, cards, className, marks, onMore,
 }: {
   workspaceId: string;
   entry: Entry;
+  cards: readonly Card[];
   className: string;
   marks: React.ReactNode;
   onMore: () => void;
@@ -40,31 +39,37 @@ export function SavedRow({
     return result.ok;
   };
   const kind = entry.kind === "expense" ? entry.category : entry.incomeSource;
+  const cardName = entry.kind === "expense" ? cards.find((c) => c.id === entry.cardId)?.name : undefined;
   const quiet = "h-11 min-w-0 rounded-sm border border-transparent bg-transparent text-base sm:text-sm hover:border-current/30 focus:border-current/50";
 
   return (
-    <li className={`grid grid-cols-[3.25rem_minmax(0,1fr)_5.5rem_2.75rem] items-center gap-x-1 border-b border-(--color-border) text-sm sm:grid-cols-[3.5rem_minmax(0,1fr)_11rem_6.5rem_2.75rem] ${className}`}>
-      <span className="pl-1">{shortDay(entry.date)}</span>
-      <Cell key={`w-${entry.description}`} name={`What, ${entry.description}`} value={entry.description} className={`${quiet} w-full px-1`}
-        read={(text) => (text.trim() ? { description: text.trim() } : null)} save={save} />
-      <span className="flex min-w-0 items-center max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2">
-        <select
-          aria-label={`${entry.kind === "expense" ? "Category" : "Source"} of ${entry.description}`}
-          className={`${quiet} field-sizing-content shrink`}
-          value={kind}
-          onChange={(e) => void save(entry.kind === "expense"
-            ? { category: e.target.value as MoneyCategory, claim: defaultClaim(e.target.value as MoneyCategory) }
-            : { incomeSource: e.target.value as IncomeSource, claim: e.target.value === "reimbursement" ? "office" : null })}
-        >
-          {(entry.kind === "expense" ? MONEY_CATEGORIES : INCOME_SOURCES).map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
-        </select>
+    <li className={`${columns} ${entry.kind === "expense" ? wideColumns : ""} items-center border-b border-(--color-border) text-sm ${className}`}>
+      <button type="button" aria-label={`More for ${entry.description}`} onClick={onMore} className={`${quiet} px-1 text-left whitespace-nowrap`}>{shortDay(entry.date)}</button>
+      <Cell key={`a-${entry.amountCents}`} name={`Amount of ${entry.description}`} value={money(entry.amountCents)} className={`${quiet} w-full px-1 text-right font-semibold tabular-nums`}
+        read={(text) => { const amountCents = parseAmount(text); return amountCents === null ? null : { amountCents }; }} save={save} />
+      <select
+        aria-label={`${entry.kind === "expense" ? "Category" : "Source"} of ${entry.description}`}
+        className={`${quiet} w-full appearance-none truncate px-2`}
+        value={kind}
+        onChange={(e) => void save(entry.kind === "expense"
+          ? { category: e.target.value as MoneyCategory, claim: defaultClaim(e.target.value as MoneyCategory) }
+          : { incomeSource: e.target.value as IncomeSource, claim: e.target.value === "reimbursement" ? "office" : null })}
+      >
+        {(entry.kind === "expense" ? MONEY_CATEGORIES : INCOME_SOURCES).map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
+      </select>
+      <span className="flex min-w-0 items-center">
+        <Cell key={`w-${entry.description}`} name={`Description, ${entry.description}`} value={entry.description} className={`${quiet} w-full truncate px-1`}
+          read={(text) => (text.trim() ? { description: text.trim() } : null)} save={save} />
         {marks}
       </span>
-      <Cell key={`a-${entry.amountCents}`} name={`Amount of ${entry.description}`} value={money(entry.amountCents)} className={`${quiet} w-full px-1 text-right font-semibold tabular-nums max-sm:col-start-3 max-sm:row-start-1`}
-        read={(text) => { const amountCents = parseAmount(text); return amountCents === null ? null : { amountCents }; }} save={save} />
-      <button type="button" aria-label={`More for ${entry.description}`} onClick={onMore} className={`${iconButton} text-current max-sm:col-start-4 max-sm:row-start-1`}>
-        <MoreHorizontal size={ICON_SECONDARY} strokeWidth={ICON_STROKE} aria-hidden />
-      </button>
+      {entry.kind === "expense" && (
+        <select aria-label={`Card of ${entry.description}`} className={`${quiet} w-full appearance-none truncate px-2 max-sm:hidden`} value={entry.cardId ?? ""} onChange={(e) => void save({ cardId: e.target.value || null })}>
+          <option value="">No card</option>
+          {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {entry.cardId && !cardName && <option value={entry.cardId}>Old card</option>}
+        </select>
+      )}
+      {cardName && <span className="col-start-3 col-end-5 truncate px-2 pb-2 text-xs sm:hidden">{cardName}</span>}
     </li>
   );
 }

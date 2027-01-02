@@ -125,7 +125,7 @@ export function MoneyClient({
                 <ul>
                   {rows.map((e) => (
                     <SavedRow
-                      key={e.id} workspaceId={workspaceId} entry={e} onMore={() => setEditing(e)} marks={<Marks entry={e} />}
+                      key={e.id} workspaceId={workspaceId} cards={cards} entry={e} onMore={() => setEditing(e)} marks={<Marks entry={e} />}
                       className={e.claim === "office" ? styles.office : e.isUnplanned ? styles.unplanned : ""}
                     />
                   ))}
@@ -142,7 +142,7 @@ export function MoneyClient({
             {income.length === 0 && <p className="py-3 text-sm text-(--color-text-secondary)">No money in yet.</p>}
             <ul>
               {income.map((e) => (
-                <SavedRow key={e.id} workspaceId={workspaceId} entry={e} className="" marks={null} onMore={() => setEditing(e)} />
+                <SavedRow key={e.id} workspaceId={workspaceId} cards={cards} entry={e} className="" marks={null} onMore={() => setEditing(e)} />
               ))}
             </ul>
           </section>
@@ -190,7 +190,7 @@ function Marks({ entry }: { entry: Expense }) {
   ].filter((m) => m !== false);
   return marks.map(([name, Icon]) => (
     <span key={name} className="ml-1 inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold">
-      <Icon size={14} strokeWidth={ICON_STROKE} aria-hidden /> {name}
+      <Icon size={14} strokeWidth={ICON_STROKE} aria-hidden /> <span className="max-sm:sr-only">{name}</span>
     </span>
   ));
 }
