@@ -119,8 +119,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.goto("/workspaces");
     await expect(page.locator("main")).toBeVisible();
 
-    // The card root: name span → its column wrapper → the bordered card itself.
-    const card = page.getByText("e2e-phase65 Household").first().locator("xpath=ancestor::div[2]");
+    const card = page.getByRole("region", { name: "e2e-phase65 Household" });
     await expect(card).toBeVisible();
     await expect(card).toHaveScreenshot(
       `workspace-card-${scheme}.png`,
