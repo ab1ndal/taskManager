@@ -1,5 +1,21 @@
 # Open work
 
+
+## Money tab (branch feat/money, started 2027-01-01)
+
+Order set by the owner: database and entry first, then the old sheets, then the overview. Plan and spec are local
+only until the owner says to publish them: docs/superpowers/{plans,specs}/2027-01-01-money*.md in the main checkout.
+
+- [x] Invite-only households live (migration 038)
+- [x] Migration 039 and supabase/tests/money.sql pass on dev in a rolled-back transaction. Not applied anywhere yet
+- [ ] Apply 039 to dev, then categories, amount and line parsing, month reads
+- [ ] Month screen with fast entry, by card, with the statement-total check
+- [ ] Load the old sheets (git-ignored importer and review file in .superpowers/money-import)
+- [ ] Budgets, overview, subscriptions, best card
+
+Waiting behind Money: branch fix/grocery-refresh-during-navigation. Next.js 16.4 and later lose a tab switch in
+Groceries while a tap's save is returning; main is held at 16.3.8, which has open advisories. Then the major upgrades.
+
 ## Speed, state bugs and UX for iPhone and desktop (started 2026-12-27) — SHIPPED 2026-12-27
 
 What the owner asked for, in their words: find optimization and latency improvements using pstack
