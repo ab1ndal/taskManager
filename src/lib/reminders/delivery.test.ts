@@ -2,10 +2,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { runReminders } from './delivery';
 import { sendEmail } from './email';
-import webpush from 'web-push';
+import { sendNotification } from 'web-push';
 
 jest.mock('./email', () => ({ emailConfigured: () => true, sendEmail: jest.fn() }));
-jest.mock('web-push', () => ({ __esModule: true, default: { sendNotification: jest.fn() } }));
+jest.mock('web-push', () => ({ sendNotification: jest.fn() }));
 type Row = Record<string, unknown>;
 
 function database() {
@@ -62,7 +62,7 @@ beforeEach(() => {
   process.env.GMAIL_USER = 'sender@gmail.com'; process.env.REMINDER_APP_URL = 'https://hearth.vercel.app';
   process.env.VAPID_SUBJECT = 'mailto:sender@gmail.com'; process.env.VAPID_PRIVATE_KEY = 'private'; process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY = 'public';
   jest.mocked(sendEmail).mockResolvedValue(undefined);
-  jest.mocked(webpush.sendNotification).mockResolvedValue({ statusCode: 201, body: '', headers: {} });
+  jest.mocked(sendNotification).mockResolvedValue({ statusCode: 201, body: '', headers: {} });
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
@@ -144,7 +144,7 @@ it('leaves ambiguous SMTP attempts claimed to avoid duplicate email', async () =
 it('removes expired push subscriptions and records successful device delivery', async () => {
   const db = database(); db.prefs[0].push_enabled = true; db.prefs[0].email_enabled = false;
   db.tables.push_subscriptions = ['expired', 'live'].map(id => ({ id, user_id: 'alice', endpoint: `https://web.push.apple.com/${id}`, p256dh: 'a'.repeat(87), auth: 'a'.repeat(22) }));
-  jest.mocked(webpush.sendNotification).mockRejectedValueOnce({ statusCode: 410 });
+  jest.mocked(sendNotification).mockRejectedValueOnce({ statusCode: 410 });
   expect(await runReminders(db.admin, now)).toMatchObject({ sent: 1, failed: 0 });
   expect(db.tables.push_subscriptions.map(row => row.id)).toEqual(['live']);
   expect(db.tables.notification_log[0].delivered_endpoints).toEqual(['https://web.push.apple.com/live']);
@@ -155,7 +155,7 @@ it('sends a declarative payload whose badge counts overdue and due-today tasks o
   // Seeded above: one overdue work task and one due-today home task, plus another user's task.
   await runReminders(db.admin, now);
 
-  const [, body] = jest.mocked(webpush.sendNotification).mock.calls[0];
+  const [, body] = jest.mocked(sendNotification).mock.calls[0];
   const payload = JSON.parse(body as string);
   expect(payload.web_push).toBe(8030);
   expect(payload.notification.app_badge).toBe(2);

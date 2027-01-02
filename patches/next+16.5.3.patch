@@ -1,0 +1,50 @@
+diff --git a/node_modules/next/dist/client/components/render-tree.js b/node_modules/next/dist/client/components/render-tree.js
+index 7c7fb6b..a640b69 100644
+--- a/node_modules/next/dist/client/components/render-tree.js
++++ b/node_modules/next/dist/client/components/render-tree.js
+@@ -676,7 +676,7 @@ preparedAt) {
+             }
+         case 2:
+             const bfcacheEntry = (0, _bfcache.readFromBFCache)(tree.varyPath);
+-            if (bfcacheEntry !== null) {
++            if (bfcacheEntry !== null && !isAbortedRsc(bfcacheEntry.rsc)) {
+                 // Only show prefetched data if the dynamic data is still pending. This
+                 // avoids a flash back to the prefetch state in a case where it's highly
+                 // likely to have already streamed in.
+@@ -1423,6 +1423,11 @@ function abortPendingCacheNode(cacheNode, error, debugInfo) {
+     }
+ }
+ const DEFERRED = Symbol();
++// PATCH (vercel/next.js#103461): a page whose data never arrived stays in the back/forward cache
++// as null. Reusing it suspends forever, so treat it as missing and request it again.
++function isAbortedRsc(value) {
++    return isDeferredRsc(value) && value.status === 'fulfilled' && value.value === null;
++}
+ function isDeferredRsc(value) {
+     return value && typeof value === 'object' && value.tag === DEFERRED;
+ }
+diff --git a/node_modules/next/dist/esm/client/components/render-tree.js b/node_modules/next/dist/esm/client/components/render-tree.js
+index a29612c..77665e9 100644
+--- a/node_modules/next/dist/esm/client/components/render-tree.js
++++ b/node_modules/next/dist/esm/client/components/render-tree.js
+@@ -655,7 +655,7 @@ preparedAt) {
+             }
+         case 2:
+             const bfcacheEntry = readFromBFCache(tree.varyPath);
+-            if (bfcacheEntry !== null) {
++            if (bfcacheEntry !== null && !isAbortedRsc(bfcacheEntry.rsc)) {
+                 // Only show prefetched data if the dynamic data is still pending. This
+                 // avoids a flash back to the prefetch state in a case where it's highly
+                 // likely to have already streamed in.
+@@ -1421,6 +1421,11 @@ const DEFERRED = Symbol();
+ // compromise to avoid adding an extra field on every Cache Node, which would be
+ // awkward because the pre-PPR parts of codebase would need to account for it,
+ // too. We can remove it once type Cache Node type is more settled.
++// PATCH (vercel/next.js#103461): a page whose data never arrived stays in the back/forward cache
++// as null. Reusing it suspends forever, so treat it as missing and request it again.
++function isAbortedRsc(value) {
++    return isDeferredRsc(value) && value.status === 'fulfilled' && value.value === null;
++}
+ export function isDeferredRsc(value) {
+     return value && typeof value === 'object' && value.tag === DEFERRED;
+ }

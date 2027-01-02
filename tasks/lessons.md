@@ -653,3 +653,18 @@ card B could store card A's fields.
 Browsers cancel a server action's request on reload, so a tap already shown as saved was lost. Use a
 route with `fetch(..., { keepalive: true })`. The next page can still read the old rows before that
 save commits, and a lost reply does not mean a failed write: re-read soon in both cases.
+
+
+## L33 — Next is patched: a refresh after `pushState` can freeze the page
+
+**Learned:** 2027-01-01, Next 16.5.3.
+
+`switchTab` changes only the URL, so a later `router.refresh()` asks for the new URL with the old
+route tree. Next caches the page that never arrived as `null`. A later tab switch reuses it and
+waits forever: the address changes and the screen does not. Reported upstream as
+vercel/next.js#103461, with a fix proposed in #102014.
+
+**Rule:** `patches/next+*.patch` makes Next request that page again, and `postinstall` applies it. An
+install fails if the patch no longer fits. On each Next upgrade, build without the patch and run
+"taps made just before leaving the page" in `e2e/grocery.spec.ts` with `--repeat-each=3`. Delete the
+patch once that passes.

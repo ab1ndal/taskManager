@@ -1,5 +1,5 @@
 import 'server-only';
-import webpush from 'web-push';
+import { sendNotification } from 'web-push';
 import { emailConfigured, sendEmail } from './email';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
@@ -145,7 +145,7 @@ export async function runReminders(admin: SupabaseClient, now = new Date()) {
         if (Date.now() - start > 45000) { failed = true; break; }
         try {
           const checked = subscriptionSchema.parse({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } });
-          await webpush.sendNotification(checked, JSON.stringify(claim.payload), {
+          await sendNotification(checked, JSON.stringify(claim.payload), {
             vapidDetails: { subject: process.env.VAPID_SUBJECT!, publicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!, privateKey: process.env.VAPID_PRIVATE_KEY! },
             TTL: 3600, timeout: 5000,
           });
