@@ -136,6 +136,24 @@ test("an expense is corrected, in its cell on a wide screen", async ({ page }) =
   await expect.poll(async () => (await saved())[0].amount_cents).toBe(2050);
 });
 
+test("a date comes from the calendar or the arrow keys, and stays for the next row", async ({ page }) => {
+  await page.goto("/money?month=2026-11");
+  const day = sheet(page).getByLabel("Day");
+  await expect(async () => {
+    await page.getByLabel("Pick the date").fill("2026-11-17");
+    await expect(day).toHaveValue("17", { timeout: 1000 });
+  }).toPass();
+  await day.press("ArrowUp");
+  await expect(day).toHaveValue("18");
+  await page.getByLabel("Pick the date").fill("2026-10-30");
+  await expect(day).toHaveValue("10/30");
+  await sheet(page).getByLabel("Amount").fill("9");
+  await sheet(page).getByLabel("Description").fill("pizza");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Added pizza, Oct 30, $9.00.")).toBeVisible();
+  await expect(day).toHaveValue("10/30");
+});
+
 test("another month opens from its tab", async ({ page }) => {
   await page.goto("/money?month=2026-11");
   await page.getByRole("link", { name: "August 2026" }).click();

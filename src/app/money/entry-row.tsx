@@ -1,6 +1,6 @@
 "use client";
 
-import { CornerDownLeft } from "lucide-react";
+import { CalendarDays, CornerDownLeft } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ICON_STROKE } from "@/components/icon";
@@ -11,7 +11,7 @@ import { categoryLabel, defaultClaim, incomeSourceLabel, MONEY_CATEGORIES, type 
 import { CategoryIcon } from "./category-look";
 import type { EntryInput } from "./entry-schema";
 import styles from "./money.module.css";
-import { dayIn, daysInMonth, shortDay } from "./months";
+import { addMonths, dayIn, daysInMonth, shortDay } from "./months";
 import { answer, discard, enqueue, retryAll, useOutbox, type NewRow, type Waiting } from "./outbox";
 import { readPasted, type PastedRow } from "./pasted";
 import { parseLine } from "./quick-line";
@@ -122,6 +122,18 @@ export function EntryRow({
   const danger = "mt-2 rounded-sm bg-(--color-danger-surface) px-2 text-sm text-(--color-danger-text)";
   const link = "min-h-11 shrink-0 px-2 font-semibold underline";
 
+  // Within half a year a month and day name one date; further away the year would be a guess.
+  const earliest = dayIn(addMonths(month, -5), 1);
+  const ahead = addMonths(month, 5);
+  const latest = today < dayIn(ahead, daysInMonth(ahead)) ? today : dayIn(ahead, daysInMonth(ahead));
+  const typed = Number(day);
+  const pickable = Number.isInteger(typed) && typed >= 1 && typed <= daysInMonth(month) ? dayIn(month, typed) : null;
+  const stepDay = (e: React.KeyboardEvent) => {
+    const step = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+    if (!step || !pickable) return;
+    e.preventDefault();
+    setDay(String(Math.min(daysInMonth(month), Math.max(1, typed + step))));
+  };
   const cellLabel = "flex min-w-0 flex-col gap-1 text-xs font-semibold text-(--color-text-secondary)";
   const prefix = "pointer-events-none absolute inset-y-0 left-3 flex items-center text-base font-normal text-(--color-text-secondary) sm:text-sm";
 
@@ -142,13 +154,25 @@ export function EntryRow({
           e.preventDefault();
           submit();
         }}
-        className="grid grid-cols-[6rem_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[6rem_8rem_minmax(0,1fr)_9rem_auto]"
+        className="grid grid-cols-[8rem_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[8rem_8rem_minmax(0,1fr)_9rem_auto]"
       >
         <label className={cellLabel}>Date
           <span className="relative">
             {!day.includes("/") && <span aria-hidden className={prefix}>{shortDay(`${month}-01`).split(" ")[0]}</span>}
             {/* A press would place the caret and drop the selection, and "12" would become "112". */}
-            <input ref={dayRef} aria-label="Day" className={`${field} ${day.includes("/") ? "" : "pl-12!"} tabular-nums`} value={day} onChange={(e) => setDay(e.target.value)} onFocus={(e) => e.target.select()} onMouseDown={(e) => { e.preventDefault(); e.currentTarget.focus(); e.currentTarget.select(); }} autoComplete="off" enterKeyHint="next" />
+            <input ref={dayRef} aria-label="Day" className={`${field} ${day.includes("/") ? "" : "pl-12!"} pr-10! tabular-nums`} value={day} inputMode="numeric" onKeyDown={stepDay} onChange={(e) => setDay(e.target.value)} onFocus={(e) => e.target.select()} onMouseDown={(e) => { e.preventDefault(); e.currentTarget.focus(); e.currentTarget.select(); }} autoComplete="off" enterKeyHint="next" />
+            <CalendarDays size={18} strokeWidth={ICON_STROKE} aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-(--color-text-secondary)" />
+            {/* The device's own calendar, laid invisibly over the icon. Typing the day stays the quick way, so Tab skips it. */}
+            <input
+              type="date" aria-label="Pick the date" tabIndex={-1} className="absolute inset-y-0 right-0 h-11 w-11 cursor-pointer opacity-0"
+              value={pickable ?? ""} min={earliest} max={latest}
+              onClick={(e) => e.currentTarget.showPicker?.()}
+              onChange={(e) => {
+                const date = e.target.value;
+                if (date < earliest || date > latest) return;
+                setDay(date.startsWith(month) ? String(Number(date.slice(8))) : `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`);
+              }}
+            />
           </span>
         </label>
         <label className={cellLabel}>Amount

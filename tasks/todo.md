@@ -8,9 +8,13 @@ only until the owner says to publish them: docs/superpowers/{plans,specs}/2027-0
 
 - [x] Invite-only households live (migration 038)
 - [x] Migration 039 applied to dev. Applied to production on 2027-01-01
-- [x] Month screen as a sheet: day, what, amount; asks for a category only when unsure
+- [x] Month screen: month tabs, one Add panel, category guessed and asked only when unsure, calendar for dates
 - AG Grid was rejected: pasting from Excel is in its paid edition only
-- [ ] Load the old sheets (git-ignored importer and review file in .superpowers/money-import)
+- [ ] **Next: port the old sheets, together with the owner.** `.superpowers/money-import/extract.py` reads the Excel file
+      and writes `review.csv` beside it (git-ignored: real figures never go in this public repo). Steps: rerun it, compare
+      each month with the sheet's own totals, let the owner check, then load production only after they approve. Skip dev,
+      so real finances stay out of the test database. Expenses have no person (pooled); income keeps one. Rows the owner
+      typed into the live app meanwhile must not be loaded twice. Use one fixed batch_id per sheet so a rerun adds nothing.
 - [ ] Budgets, overview, subscriptions, best card
 
 Waiting behind Money: branch fix/grocery-refresh-during-navigation. Next.js 16.4 and later lose a tab switch in
