@@ -1,0 +1,14 @@
+{
+  "enabledPlugins": {
+    "linkedin-agent@linkedin-agent-skill": false,
+    "superpowers@claude-plugins-official": false
+  },
+  "skillOverrides": {
+    "reel-factory": "off",
+    "footage-cut": "off",
+    "scene-author": "off",
+    "style-recipe": "off",
+    "factory-loop": "off",
+    "edit-evals": "off"
+  }
+}
