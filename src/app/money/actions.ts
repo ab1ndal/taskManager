@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type * as z from "zod";
 
+import { localToday } from "@/app/groceries/categories";
 import type { ActionResult } from "@/app/tasks/action-result";
 import { assertNoError, run } from "@/app/tasks/action-run";
 import { parseInput, ValidationError } from "@/app/tasks/schemas";
@@ -11,6 +12,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   addCardSchema,
   deleteEntrySchema,
+  finishedThroughSchema,
   saveEntriesSchema,
   updateEntrySchema,
   type EntryInput,
@@ -133,5 +135,20 @@ export async function addCard(input: z.input<typeof addCardSchema>): Promise<Act
     assertNoError("add card", { error });
     revalidatePath("/money");
     return { id: data!.id as string };
+  });
+}
+
+/** Averages on the overview use months up to this one. The current month cannot be finished yet. */
+export async function setFinishedThrough(input: z.input<typeof finishedThroughSchema>): Promise<ActionResult> {
+  return run("setFinishedThrough", async () => {
+    const { workspaceId, month } = parseInput(finishedThroughSchema, input);
+    await authorize(workspaceId);
+    if (month >= localToday().slice(0, 7)) throw new ValidationError({}, "Pick a month that has ended.");
+    assertNoError(
+      "set finished month",
+      await createAdminClient().from("money_progress").upsert({ workspace_id: workspaceId, finished_through: `${month}-01` }, { onConflict: "workspace_id" })
+    );
+    revalidatePath("/money");
+    return {};
   });
 }

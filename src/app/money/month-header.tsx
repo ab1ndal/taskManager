@@ -8,12 +8,14 @@ import { hueStyle, LOOK } from "./category-look";
 import styles from "./money.module.css";
 import { monthLabel } from "./months";
 import { share, type MonthSummary } from "./summary";
+import { ViewTabs } from "./view-tabs";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function MonthHeader({
-  month, today, summary, byCategory, hrefFor, canJump, children,
+  workspaceId, month, today, summary, byCategory, hrefFor, canJump, children,
 }: {
+  workspaceId: string;
   month: string;
   today: string;
   summary: MonthSummary;
@@ -33,6 +35,7 @@ export function MonthHeader({
   return (
     <header className={styles.header}>
       <div className="mx-auto w-full max-w-6xl px-4 pt-2 pb-14">
+        <ViewTabs open="month" workspaceId={workspaceId} />
         <nav aria-label="Months" className="flex items-center">
           <Link href={hrefFor(`${year - 1}-${month.slice(5)}`)} aria-label={`Go to ${year - 1}`} className={`${arrow} -ml-3`}><ChevronLeft size={ICON_PRIMARY} strokeWidth={ICON_STROKE} aria-hidden /></Link>
           <span className="text-sm font-semibold tabular-nums">{year}</span>

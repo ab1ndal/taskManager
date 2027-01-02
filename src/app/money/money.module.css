@@ -18,6 +18,17 @@
 .chip { background: light-dark(oklch(0.93 0.05 var(--own-hue)), oklch(0.35 0.06 var(--own-hue))); color: light-dark(oklch(0.42 0.11 var(--own-hue)), oklch(0.88 0.08 var(--own-hue))); }
 .meter { background: light-dark(oklch(0.68 0.13 var(--own-hue)), oklch(0.72 0.12 var(--own-hue))); }
 
+/* Money in and spent. Checked for colour blindness and contrast in both themes. */
+.received { background: light-dark(oklch(0.62 0.14 150), oklch(0.66 0.13 150)); }
+.spent { background: var(--color-accent); }
+
+/* An invisible slider over the chart. Its thumb is one month wide, so a month is picked where it is drawn. */
+.picker { container-type: inline-size; }
+.slider { appearance: none; background: none; opacity: 0; cursor: pointer; touch-action: pan-y; }
+.slider::-webkit-slider-thumb { appearance: none; width: calc(100cqw / var(--months)); height: 100%; }
+.slider::-moz-range-thumb { border: 0; width: calc(100cqw / var(--months)); height: 100%; }
+.slider:focus-visible + ol { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
 @media (prefers-reduced-motion: reduce) {
   .tab, .part { transition: none; }
 }

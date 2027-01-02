@@ -33,7 +33,7 @@ async function expectSaved(page: Page, name: string, amount: string) {
   if (isPhone()) await expect(row(page, name, amount)).toBeVisible();
   else await expect(page.getByLabel(`Amount of ${name}`, { exact: true })).toHaveValue(amount);
 }
-const isPhone = () => test.info().project.name !== "chromium";
+const isPhone = () => test.info().project.use.isMobile === true;
 async function saved() {
   const { data, error } = await adminClient().from("money_entries").select("description, amount_cents, category, card_id, entered_by_member_id")
     .eq("workspace_id", await householdId()).order("created_at");
