@@ -1,4 +1,4 @@
-import type { IncomeSource, MoneyCategory } from "./categories";
+import type { Claim, IncomeSource, MoneyCategory } from "./categories";
 import type { PastExpense } from "./types";
 
 const words = (text: string): string[] => [...(text.toLowerCase().match(/\p{L}{3,}/gu) ?? [])];
@@ -30,11 +30,20 @@ export function guessCategory(description: string, past: readonly PastExpense[])
   return FOOD.test(description) ? "restaurants" : null;
 }
 
+/** The household's medical claims are paid out by PayPro, whatever else the line says. */
+const PAYPRO = /\bpay ?pro\b/i;
+
 export function guessIncomeSource(description: string): IncomeSource {
+  if (PAYPRO.test(description)) return "reimbursement";
   if (/salary|pay ?check|payroll|wages/i.test(description)) return "salary";
   if (/reimburs|repa(id|y)|claim/i.test(description)) return "reimbursement";
   if (/refund|return/i.test(description)) return "refund";
   return "other";
+}
+
+/** Which claim a repayment settles. */
+export function guessRepays(description: string): Claim {
+  return PAYPRO.test(description) || /\bmedical\b/i.test(description) ? "medical" : "office";
 }
 
 /** An entry with the same day and amount. It may be a second real purchase, so a person decides. */

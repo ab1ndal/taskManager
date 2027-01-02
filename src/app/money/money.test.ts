@@ -6,7 +6,7 @@ import { INCOME_SOURCE_SLUGS, MONEY_CATEGORY_SLUGS } from "./categories";
 import { addMonths, daysInMonth, isMonth, monthRange, weeksOf } from "./months";
 import { readPasted } from "./pasted";
 import { parseLine } from "./quick-line";
-import { findDuplicate, guessCategory, guessIncomeSource } from "./suggest";
+import { findDuplicate, guessCategory, guessIncomeSource, guessRepays } from "./suggest";
 import { share, summarizeMonth } from "./summary";
 import type { Entry, PastExpense } from "./types";
 
@@ -99,6 +99,10 @@ describe("suggestions", () => {
   });
   it("guesses where money came from", () => {
     expect(["Salary", "Office reimbursement", "Shoe refund", "Gift"].map(guessIncomeSource)).toEqual(["salary", "reimbursement", "refund", "other"]);
+  });
+  it("knows PayPro pays back medical costs, and takes any other repayment as the office's", () => {
+    expect(["AJ Paypro", "PayPro (AB)", "pay pro payroll"].map(guessIncomeSource)).toEqual(["reimbursement", "reimbursement", "reimbursement"]);
+    expect(["AJ Paypro", "Medical claim", "Office reimbursement"].map(guessRepays)).toEqual(["medical", "medical", "office"]);
   });
   it("asks when the words point to several things, and knows food words without any history", () => {
     const mixed = [past("2026-09-01", "Plaza gift", 100, "gifts"), past("2026-09-02", "Plaza parking", 100, "car")];
