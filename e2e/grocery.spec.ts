@@ -274,7 +274,9 @@ test("taps made just before leaving the page are saved, and zero moves the item 
   await page.getByRole("link", { name: "Shopping list", exact: true }).click();
   await expect.poll(() => savedQuantity(name)).toBe(2);
 
-  await page.goto("/groceries?view=stock");
+  // A tap, not a goto: the returning save updates the address once more, and a goto collides with it.
+  await page.getByRole("link", { name: "Pantry", exact: true }).click();
+  await expect(row.locator(".tabular-nums")).toHaveText("2");
   await fewer.click();
   await fewer.click();
   await expect(row.locator(".tabular-nums")).toHaveText("0");

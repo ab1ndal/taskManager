@@ -85,18 +85,22 @@ test("completing a recurring task and running the generator brings it back", asy
     .eq("task_id", task!.id);
   expect(updateError).toBeNull();
 
-  const { data: processed, error } = await admin.rpc("run_due_recurrences");
+  const { error } = await admin.rpc("run_due_recurrences");
   expect(error).toBeNull();
-  expect(processed).toBeGreaterThanOrEqual(1);
 
-  // Same row, back on the active list — not a new task, and no longer completed.
-  const { data: after } = await admin
-    .from("tasks")
-    .select("id, completed_at")
-    .eq("id", task!.id)
-    .single();
-  expect(after!.id).toBe(task!.id);
-  expect(after!.completed_at).toBeNull();
+  // Same row, back on the active list — not a new task, and no longer completed. The generator
+  // serves every workspace, so a parallel run's call may be the one that processes this rule. Its
+  // returned count says nothing about this task; the row does.
+  await expect
+    .poll(async () => {
+      const { data: after } = await admin
+        .from("tasks")
+        .select("completed_at")
+        .eq("id", task!.id)
+        .single();
+      return after?.completed_at;
+    }, { message: "the task was not brought back" })
+    .toBeNull();
 
   await page.reload();
   await expect(page.getByText(title)).toBeVisible();

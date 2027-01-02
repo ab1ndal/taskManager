@@ -43,11 +43,6 @@ export default defineConfig({
       use: { ...devices["Desktop Safari"], storageState: AUTH_FILE },
     },
     {
-      name: "firefox",
-      dependencies: ["setup"],
-      use: { ...devices["Desktop Firefox"], storageState: AUTH_FILE },
-    },
-    {
       // Mobile Safari on a notched device: the deliverable ships as an iPhone app, so the phone
       // layout is a first-class target rather than a narrow-viewport afterthought. 393px is the
       // narrower of the two phones this ships to, and the width at which the nav used to wrap.

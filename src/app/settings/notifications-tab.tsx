@@ -17,9 +17,9 @@ export function NotificationsTab() {
   useEffect(() => {
     let cancelled = false;
     const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-    setPushSupported(supported);
     getNotificationSettings().then(async settings => {
       if (cancelled) return;
+      setPushSupported(supported);
       setPrefs(settings.preferences ? { ...settings.preferences, digest_time: settings.preferences.digest_time.slice(0, 5) } : {
         email_enabled: false, work_email: '', personal_email: '', push_enabled: false, digest_time: '08:00', soon_window_days: 3,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
