@@ -102,7 +102,7 @@ test("a saved cell is corrected in place, and a row can be deleted", async ({ pa
   if (isMobile) await page.getByRole("button", { name: "Money in", exact: true }).click();
   await expect(amount).toHaveValue("2,050.00");
   await page.getByRole("button", { name: "More for salary" }).click();
-  await expect(page.getByText(/Added by Test Runner on/)).toBeVisible();
+  await expect(page.getByText(/Added by/)).toHaveCount(0);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: "Confirm deleting salary" }).click();
   await expect(page.getByText("No money in yet.")).toBeVisible();

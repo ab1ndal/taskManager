@@ -117,6 +117,10 @@ export function EntryRow({
 
   return (
     <div className="pb-2">
+      {/* The cells carry their own names for screen readers. */}
+      <div aria-hidden className="grid grid-cols-[3.75rem_minmax(0,1fr)_7rem] gap-1 pt-2 pb-1 text-xs font-semibold text-(--color-text-secondary)">
+        <span className="px-2">Day</span><span className="px-3">{isExpense ? "Where or what" : "What"}</span><span className="px-2 text-right">Amount</span>
+      </div>
       <div
         role="group" aria-label={isExpense ? "New expense" : "New money in"} onPaste={paste}
         onKeyDown={(e) => {
@@ -128,8 +132,8 @@ export function EntryRow({
       >
         {/* A press would place the caret and drop the selection, and "12" would become "112". */}
         <input ref={dayRef} aria-label="Day" className={`${field} px-2`} value={day} onChange={(e) => setDay(e.target.value)} onFocus={(e) => e.target.select()} onMouseDown={(e) => { e.preventDefault(); e.currentTarget.focus(); e.currentTarget.select(); }} autoComplete="off" enterKeyHint="next" />
-        <input ref={whatRef} aria-label="What" placeholder={isExpense ? "Where or what" : "Salary"} className={field} value={what} onChange={(e) => setWhat(e.target.value)} maxLength={220} autoComplete="off" enterKeyHint="next" />
-        <input ref={amountRef} aria-label="Amount" placeholder="Amount" className={`${field} px-2 text-right tabular-nums`} value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" enterKeyHint="done" />
+        <input ref={whatRef} aria-label="What" placeholder={isExpense ? "Saffron" : "Salary"} className={field} value={what} onChange={(e) => setWhat(e.target.value)} maxLength={220} autoComplete="off" enterKeyHint="next" />
+        <input ref={amountRef} aria-label="Amount" placeholder="24.50" className={`${field} px-2 text-right tabular-nums`} value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" enterKeyHint="done" />
       </div>
 
       {/* Set once for a whole statement. */}
