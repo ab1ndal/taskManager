@@ -13,7 +13,7 @@ import { EntryRow } from "./entry-row";
 import styles from "./money.module.css";
 import { addMonths, monthLabel, shortDay, weeksOf } from "./months";
 import { SavedRow } from "./saved-row";
-import { summarizeMonth } from "./summary";
+import { share, summarizeMonth } from "./summary";
 import type { Card, Entry, Expense, Income, Member, Mode, PastExpense } from "./types";
 import { field } from "./ui";
 
@@ -75,10 +75,11 @@ export function MoneyClient({
             )}
           </div>
           <dl className="mt-2 grid grid-cols-3 gap-3 sm:flex sm:gap-10">
-            {([["Money in", summary.receivedCents], ["Spent", summary.spentCents], ["Kept", summary.keptCents]] as const).map(([name, cents]) => (
+            {([["Money in", summary.receivedCents, ""], ["Spent", summary.spentCents, share(summary.spentCents, summary.receivedCents)], ["Kept", summary.keptCents, share(summary.keptCents, summary.receivedCents)]] as const).map(([name, cents, part]) => (
               <div key={name}>
                 <dt className="text-sm">{name}</dt>
                 <dd className="text-lg sm:text-xl font-semibold tabular-nums">{formatCents(cents, { whole: true })}</dd>
+                {part && <dd className="text-sm tabular-nums">{part}<span className="sr-only"> of money in</span></dd>}
               </div>
             ))}
           </dl>
@@ -161,7 +162,7 @@ export function MoneyClient({
                 <ul>
                   {byCategory.map(([category, cents]) => (
                     <li key={category} className="py-2 text-sm">
-                      <span className="flex justify-between gap-3"><span>{categoryLabel(category)}</span><span className="tabular-nums">{formatCents(cents, { whole: true })}</span></span>
+                      <span className="flex justify-between gap-3"><span>{categoryLabel(category)}</span><span className="tabular-nums">{formatCents(cents, { whole: true })}, {share(cents, summary.spentCents)}</span></span>
                       <span aria-hidden className={`mt-1 block h-1.5 overflow-hidden rounded-full ${styles.track}`}>
                         <span className={`block h-full rounded-full ${styles.fill}`} style={{ width: `${(cents / byCategory[0][1]) * 100}%` }} />
                       </span>

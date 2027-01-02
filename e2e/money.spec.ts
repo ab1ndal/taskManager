@@ -36,7 +36,12 @@ async function saved() {
 
 test("rows go in like a spreadsheet, and only an unknown place asks for its category", async ({ page }) => {
   await page.goto("/money?month=2026-11");
-  await page.getByLabel("Card", { exact: true }).selectOption("add");
+  // A choice made before the page is interactive is not seen, so choose again until it is.
+  await expect(async () => {
+    await page.getByLabel("Card", { exact: true }).selectOption("");
+    await page.getByLabel("Card", { exact: true }).selectOption("add");
+    await expect(page.getByLabel("Card nickname, never its number")).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await page.getByLabel("Card nickname, never its number").fill("Blue card");
   await page.getByRole("button", { name: "Add card" }).click();
   await expect(page.getByLabel("Card", { exact: true }).locator("option:checked")).toHaveText("Blue card");
@@ -115,11 +120,14 @@ for (const scheme of ["light", "dark"] as const) {
     const base = { workspace_id: id, kind: "expense", batch_id: crypto.randomUUID(), category: "office" };
     const { error } = await adminClient().from("money_entries").insert([
       { ...base, entry_date: "2026-11-03", amount_cents: 123456, description: "A very long description of a client parking garage downtown", claim: "office", is_unplanned: false, batch_index: 0 },
+      { ...base, kind: "income", category: null, income_source: "salary", entry_date: "2026-11-02", amount_cents: 300000, description: "Salary", claim: null, is_unplanned: false, batch_index: 2 },
       { ...base, entry_date: "2026-11-04", amount_cents: 20475, description: "Phone screen", category: "shopping", claim: null, is_unplanned: true, batch_index: 1 },
     ]);
     if (error) throw error;
     await page.goto("/money?month=2026-11");
     await expect(page.getByLabel("Amount of Phone screen")).toBeVisible();
+    await expect(page.getByText("48% of money in")).toBeVisible();
+    await expect(page.getByText("$1,235, 86%")).toBeVisible();
     const check = async () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
       await page.evaluate(readFileSync(require.resolve("axe-core/axe.min.js"), "utf8"));

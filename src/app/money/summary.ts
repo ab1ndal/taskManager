@@ -24,3 +24,8 @@ export function summarizeMonth(entries: readonly Entry[]) {
     medical: claimed("medical"),
   };
 }
+
+/** "12%", or nothing when there is no whole to take a share of. */
+export function share(partCents: number, wholeCents: number): string {
+  return wholeCents > 0 ? `${Math.round((partCents / wholeCents) * 100)}%` : "";
+}
