@@ -1,0 +1,18 @@
+/* Each month has its own hue (--hue, set inline). Office and unplanned sit at fixed distances from it,
+   so they stay apart from the month and from each other. Lightness is fixed, which keeps the contrast. */
+.month {
+  --office-hue: calc(var(--hue) + 190);
+  --unplanned-hue: calc(var(--hue) + 75);
+  --wash: light-dark(oklch(0.95 0.035 var(--hue)), oklch(0.3 0.05 var(--hue)));
+  --fill: light-dark(oklch(0.56 0.13 var(--hue)), oklch(0.7 0.12 var(--hue)));
+  --deep: light-dark(oklch(0.36 0.09 var(--hue)), oklch(0.9 0.05 var(--hue)));
+  --office: light-dark(oklch(0.94 0.045 var(--office-hue)), oklch(0.31 0.05 var(--office-hue)));
+  --office-ink: light-dark(oklch(0.38 0.09 var(--office-hue)), oklch(0.9 0.06 var(--office-hue)));
+  --unplanned: light-dark(oklch(0.94 0.055 var(--unplanned-hue)), oklch(0.31 0.05 var(--unplanned-hue)));
+  --unplanned-ink: light-dark(oklch(0.38 0.09 var(--unplanned-hue)), oklch(0.9 0.06 var(--unplanned-hue)));
+}
+.band { background: var(--wash); color: var(--deep); }
+.office { background: var(--office); color: var(--office-ink); }
+.unplanned { background: var(--unplanned); color: var(--unplanned-ink); }
+.track { background: var(--wash); }
+.fill { background: var(--fill); }

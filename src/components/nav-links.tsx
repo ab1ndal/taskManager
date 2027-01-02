@@ -4,18 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 /**
- * Three destinations, deliberately.
+ * Four destinations, which is the limit.
  *
- * The bar's intrinsic width is ~355px on a 393px iPhone (see src/app/layout.tsx), and every link is
- * flex-shrink-0, so a fourth entry pushes "Sign out" into a second line and makes the page scroll
- * sideways — the defect tasks/lessons.md records. Groceries takes the slot rather than joining:
- * it is a weekly-or-daily destination, while /workspaces is a rare setup screen still reachable
- * from the /tasks sidebar and by URL.
+ * Every link is flex-shrink-0, so an entry that does not fit makes the page scroll sideways on a
+ * 393px iPhone — the defect tasks/lessons.md records. Money fits because "Sign out" moves into
+ * Settings below `sm` (nav-user.tsx). /workspaces is a rare setup screen, still reachable from the
+ * /tasks sidebar and by URL.
  */
 const links = [
   { href: "/tasks", label: "Tasks" },
   { href: "/board", label: "Board" },
   { href: "/groceries", label: "Groceries" },
+  { href: "/money", label: "Money" },
 ];
 
 /**

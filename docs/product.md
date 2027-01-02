@@ -254,3 +254,22 @@ confirmation first, because it is permanent and sits one menu slot from Remove f
 
 Foreground polling refreshes shared data every 20 seconds. Failed reads show a retryable error
 screen instead of a misleading empty list.
+
+## Money
+
+A household logs what came in and what went out, by month. Only its members can see it. Any past month can be opened
+and added to, because entry often happens a month or two late.
+
+Entry works like a spreadsheet. One row is always ready: day, where or what, amount. Enter saves it in the background and
+starts the next row. Rows can be pasted from Excel, and saved cells are edited in place. Card and person are set once and
+stay. An amount can be a sum, and a minus is a refund.
+
+The category comes from what the household bought before, so a known place fills itself in. When that says too little, the
+app asks with one tap and remembers the answer.
+
+No expense may be lost. A row stays on the device until the server confirms it, a pasted line that cannot be read stays
+with its reason, and a possible duplicate is added and pointed out, never dropped.
+
+Office costs count in the month and are also totalled for claiming. Medical costs are marked to claim the same way.
+Costs paid from savings are listed but not counted in the month. Each month has its own colour; labels and icons carry
+the meaning.

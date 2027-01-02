@@ -287,3 +287,16 @@ An ambiguous email attempt is not reclaimable, avoiding automatic duplicate SMTP
 the reminder route every fifteen minutes. Without both Vault values the scheduled function is inert.
 See [Daily reminders](reminders.md) for claim and retry semantics, and
 [reminder setup](reminders-setup.md) for deployment and recipient configuration.
+
+## Money (migration 039)
+
+`money_entries` holds household income and expenses in integer cents. `money_cards` holds nicknames, never numbers;
+`money_card_rewards` what each card earns; `money_budgets` the amount per category from a month on; `money_progress`
+the last month a household finished entering. `money_month_totals` is a view that sums entries under the reader's own RLS.
+
+Members of the household can read. Nobody writes directly: `src/app/money/actions.ts` checks membership and that the
+workspace is a household. Composite foreign keys refuse a card or member of another household. `batch_id` and
+`batch_index` make a repeated save add nothing. Tests: `supabase/tests/money.sql`.
+
+`is_major` marks a cost paid from running savings, which never counts against the month. `claim` marks an expense to get
+back from the office or for medical, and on a repayment says which of the two it repays.
