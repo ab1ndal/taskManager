@@ -254,3 +254,19 @@ confirmation first, because it is permanent and sits one menu slot from Remove f
 
 Foreground polling refreshes shared data every 20 seconds. Failed reads show a retryable error
 screen instead of a misleading empty list.
+
+## Money
+
+A household logs what came in and what went out, by month. Only its members can see it. Any past month can be opened
+and added to, because entry often happens a month or two late.
+
+Adding starts from one card and person, then takes one line per purchase: `12 corner bakery 6.07+5.51`. The day is
+optional, `11/3` names another month, a minus is a refund, and a plus before a word starts another purchase. The category
+comes from the household's own past entries and can be changed before saving.
+
+No expense may be lost. A line that cannot be read stays with its reason, unsaved rows stay on the device, a possible
+duplicate is pointed out and never dropped, and the statement total shows what is still missing.
+
+Office costs count in the month and are also totalled for claiming. Medical costs are marked to claim the same way.
+Costs paid from savings are listed but not counted in the month. Each month has its own colour; labels and icons carry
+the meaning.

@@ -15,7 +15,7 @@ it("marks the current section", () => {
   expect(screen.getByRole("link", { name: "Groceries" })).toHaveAttribute("aria-current", "page");
 });
 
-it("keeps the bar to three destinations", () => {
+it("keeps the bar to four destinations", () => {
   render(<NavLinks />);
-  expect(screen.getAllByRole("link")).toHaveLength(3);
+  expect(screen.getAllByRole("link")).toHaveLength(4);
 });

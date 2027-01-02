@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/toaster";
 import { Avatar } from "@/components/avatar";
+import { SignOutButton } from "@/components/sign-out-button";
 
 export function ProfileTab() {
   const router = useRouter();
@@ -107,6 +108,9 @@ export function ProfileTab() {
           {loading ? "Saving…" : "Save changes"}
         </button>
       </form>
+
+      {/* The nav has no room for this on a phone. */}
+      <SignOutButton className="mt-8 inline-flex sm:hidden" />
     </div>
   );
 }

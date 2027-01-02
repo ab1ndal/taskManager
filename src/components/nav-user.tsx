@@ -1,29 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { toast } from "@/components/toaster";
 import { Avatar } from "@/components/avatar";
+import { SignOutButton } from "@/components/sign-out-button";
 
 export function NavUser({ name, email }: { name: string; email: string }) {
-  const router = useRouter();
-  const [signingOut, setSigningOut] = useState(false);
-
-  async function handleLogout() {
-    setSigningOut(true);
-    // `fetch` rejects when there is no connection, which means the same thing here as a failure.
-    const response = await fetch("/auth/signout", { method: "POST" }).catch(() => null);
-    if (!response?.ok) {
-      toast("Could not sign out. Check your connection and try again.", "error");
-      setSigningOut(false);
-    } else {
-      toast("Signed out");
-      router.push("/login");
-      router.refresh();
-    }
-  }
-
   return (
     <div className="flex items-center gap-3">
       <Link
@@ -44,13 +25,8 @@ export function NavUser({ name, email }: { name: string; email: string }) {
       >
         <Avatar name={name} email={email} size="sm" />
       </Link>
-      <button
-        onClick={handleLogout}
-        disabled={signingOut}
-        className="inline-flex items-center min-h-11 whitespace-nowrap text-sm text-(--color-text-secondary) hover:text-(--color-text-primary) transition-colors disabled:opacity-50 disabled:pointer-events-none"
-      >
-        {signingOut ? "Signing out…" : "Sign out"}
-      </button>
+      {/* On a phone the four destinations need this width, so signing out is in Settings there. */}
+      <SignOutButton className="hidden sm:inline-flex" />
     </div>
   );
 }

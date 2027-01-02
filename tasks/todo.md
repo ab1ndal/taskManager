@@ -7,9 +7,8 @@ Order set by the owner: database and entry first, then the old sheets, then the 
 only until the owner says to publish them: docs/superpowers/{plans,specs}/2027-01-01-money*.md in the main checkout.
 
 - [x] Invite-only households live (migration 038)
-- [x] Migration 039 and supabase/tests/money.sql pass on dev in a rolled-back transaction. Not applied anywhere yet
-- [ ] Apply 039 to dev, then categories, amount and line parsing, month reads
-- [ ] Month screen with fast entry, by card, with the statement-total check
+- [x] Migration 039 applied to dev. Not applied to production yet; apply it before the code is served
+- [x] Month screen with fast entry by card, duplicates pointed out, statement-total check
 - [ ] Load the old sheets (git-ignored importer and review file in .superpowers/money-import)
 - [ ] Budgets, overview, subscriptions, best card
 
