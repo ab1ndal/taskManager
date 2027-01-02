@@ -107,7 +107,7 @@ test("a card can be deleted from its menu, and asks first", async ({ page }) => 
 
   // The confirmation is the point: the task is still there until it is accepted.
   await expect(page.getByRole("button", { name: `Confirm delete "${title}"` })).toBeVisible();
-  const { data: beforeConfirm } = await admin.from("tasks").select("id").eq("title", title);
+  const { data: beforeConfirm } = await admin.from("tasks").select("id, workspaces!inner(name)").eq("workspaces.name", WORKSPACE_NAME).eq("title", title);
   expect(beforeConfirm?.length).toBe(1);
 
   await page.getByRole("button", { name: `Confirm delete "${title}"` }).click();
@@ -115,7 +115,7 @@ test("a card can be deleted from its menu, and asks first", async ({ page }) => 
   await expect(cardTitled(page, title)).toBeHidden();
   await expect
     .poll(async () => {
-      const { data } = await admin.from("tasks").select("id").eq("title", title);
+      const { data } = await admin.from("tasks").select("id, workspaces!inner(name)").eq("workspaces.name", WORKSPACE_NAME).eq("title", title);
       return data?.length ?? 0;
     }, { message: "the task was not deleted" })
     .toBe(0);
