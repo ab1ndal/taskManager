@@ -15,7 +15,7 @@ import { addMonths, dayIn, daysInMonth, shortDay } from "./months";
 import { answer, discard, enqueue, retryAll, useOutbox, type NewRow, type Waiting } from "./outbox";
 import { readPasted, type PastedRow } from "./pasted";
 import { parseLine } from "./quick-line";
-import { findDuplicate, guessCategory, guessIncomeSource } from "./suggest";
+import { findDuplicate, guessCategory, guessIncomeSource, guessRepays } from "./suggest";
 import type { Card, Entry, Member, Mode, PastExpense } from "./types";
 import { field, label, quietButton } from "./ui";
 
@@ -65,7 +65,7 @@ export function EntryRow({
     const common = { date: row.date, description: row.description, amountCents: row.amountCents };
     if (!isExpense || row.isRefund) {
       const incomeSource = row.isRefund ? "refund" : guessIncomeSource(row.description);
-      return { state: "sending", entry: { ...common, kind: "income", memberId: isExpense ? null : memberId || null, incomeSource, claim: incomeSource === "reimbursement" ? "office" : null } };
+      return { state: "sending", entry: { ...common, kind: "income", memberId: isExpense ? null : memberId || null, incomeSource, claim: incomeSource === "reimbursement" ? guessRepays(row.description) : null } };
     }
     const category = row.category ?? guessCategory(row.description, past);
     return {
@@ -115,7 +115,7 @@ export function EntryRow({
   };
 
   const guessed = isExpense ? guessCategory(what, past) : guessIncomeSource(what);
-  const guess = !guessed ? "Will ask you" : isExpense ? categoryLabel(guessed as MoneyCategory) : incomeSourceLabel(guessed as IncomeSource);
+  const guess = !guessed ? "Will ask you" : isExpense ? categoryLabel(guessed as MoneyCategory) : guessed === "reimbursement" ? `${categoryLabel(guessRepays(what))} repayment` : incomeSourceLabel(guessed as IncomeSource);
   const asked = waiting.find((w) => w.state === "ask");
   const failed = waiting.filter((w) => w.state === "failed");
   const unread = waiting.filter((w) => w.state === "unread");
