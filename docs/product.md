@@ -283,4 +283,4 @@ count in the total saved and are named beside a month, never added to its spendi
 The household says which month it has **finished entering through**. Only months up to that one are compared, so a
 half-entered month never looks like a saving. Usual is the median of up to six finished months before, and needs at least
 three. **Where to save** lists at most five amounts, largest first: categories above usual, and unplanned spending in a
-usual month. It is arithmetic, and no AI reads the data. Office costs are left out because they are paid back.
+usual month. It is arithmetic, and no AI reads the data. Costs the office pays back are left out.

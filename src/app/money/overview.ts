@@ -19,7 +19,7 @@ export type MonthFigures = {
   keptCents: number;
   /** Trips, tuition and similar. They come out of savings and are not part of `spentCents`. */
   majorCents: number;
-  /** False while entries may still be missing, so a low figure is not read as a saving. */
+  /** False while entries may still be missing. With no month marked, only the current one is known to be. */
   isFinished: boolean;
 };
 export type CategoryFigures = { category: MoneyCategory; cents: number; usualCents: number };
@@ -32,9 +32,13 @@ const USUAL_MONTHS = 6;
 /** Fewer than this cannot say what is usual. */
 export const MIN_MONTHS = 3;
 const MAX_INSIGHTS = 5;
+/** Amounts are shown in whole dollars, so a smaller difference would read as $0. */
+export const MIN_DIFFERENCE_CENTS = 100;
 
 const sum = (rows: readonly MonthTotal[], of: (row: MonthTotal) => number) => rows.reduce((total, row) => total + of(row), 0);
 const amount = (row: MonthTotal) => row.amountCents;
+/** What the household pays itself. Office costs are paid back, so spending less on them saves nothing. */
+const ownAmount = (row: MonthTotal) => row.amountCents - row.officeCents;
 
 export function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -49,7 +53,9 @@ function monthsBetween(first: string, last: string): string[] {
 }
 
 /** Null until the household has an entry. `finishedThrough` is the last month with nothing left to enter. */
-export function buildOverview(rows: readonly MonthTotal[], thisMonth: string, finishedThrough: string | null) {
+export function buildOverview(allRows: readonly MonthTotal[], thisMonth: string, finishedThrough: string | null) {
+  // A mistyped future date is not money saved or spent yet.
+  const rows = allRows.filter((row) => row.month <= thisMonth);
   if (rows.length === 0) return null;
   const firstMonth = rows.reduce((first, row) => (row.month < first ? row.month : first), thisMonth);
   const income = rows.filter((row) => row.kind === "income");
@@ -67,7 +73,7 @@ export function buildOverview(rows: readonly MonthTotal[], thisMonth: string, fi
       spentCents,
       keptCents: receivedCents - spentCents,
       majorCents: sum(expenses.filter((row) => row.isMajor && inMonth(row)), amount),
-      isFinished: finishedThrough !== null && month <= finishedThrough,
+      isFinished: finishedThrough === null ? month < thisMonth : month <= finishedThrough,
     };
   });
 
@@ -91,30 +97,29 @@ function compareWithUsual(everyday: readonly MonthTotal[], firstMonth: string, f
 
   const finished = monthsBetween(firstMonth, finishedThrough);
   const before = finished.slice(0, -1).slice(-USUAL_MONTHS);
-  const spentOn = (category: MoneyCategory, month: string) =>
-    sum(everyday.filter((row) => row.category === category && row.month === month), amount);
+  const compare = (of: (row: MonthTotal) => number): CategoryFigures[] => {
+    if (before.length < MIN_MONTHS) return [];
+    const spentOn = (category: MoneyCategory, month: string) =>
+      sum(everyday.filter((row) => row.category === category && row.month === month), of);
+    return [...new Set(everyday.map((row) => row.category!))]
+      .map((category) => ({
+        category,
+        cents: spentOn(category, finishedThrough),
+        usualCents: median(before.map((month) => spentOn(category, month))),
+      }))
+      .filter(({ cents, usualCents }) => cents !== 0 || usualCents !== 0)
+      .sort((a, b) => b.cents - a.cents);
+  };
 
-  const categories =
-    before.length < MIN_MONTHS
-      ? []
-      : [...new Set(everyday.map((row) => row.category!))]
-          .map((category) => ({
-            category,
-            cents: spentOn(category, finishedThrough),
-            usualCents: median(before.map((month) => spentOn(category, month))),
-          }))
-          .filter(({ cents, usualCents }) => cents !== 0 || usualCents !== 0)
-          .sort((a, b) => b.cents - a.cents);
-
-  const insights: Insight[] = categories
-    // Office costs are paid back, so spending less on them saves nothing.
-    .filter(({ category, cents, usualCents }) => category !== "office" && cents > usualCents)
+  const categories = compare(amount);
+  const insights: Insight[] = compare(ownAmount)
+    .filter(({ cents, usualCents }) => cents - usualCents >= MIN_DIFFERENCE_CENTS)
     .map(({ category, cents, usualCents }) => ({ kind: "category", category, cents: cents - usualCents, usualCents }));
   if (finished.length >= MIN_MONTHS) {
     const unplanned = median(
-      finished.slice(-USUAL_MONTHS).map((month) => sum(everyday.filter((row) => row.month === month), (row) => row.unplannedCents))
+      finished.slice(-USUAL_MONTHS).map((month) => sum(everyday.filter((row) => row.month === month), (row) => Math.min(row.unplannedCents, ownAmount(row))))
     );
-    if (unplanned > 0) insights.push({ kind: "unplanned", cents: unplanned });
+    if (unplanned >= MIN_DIFFERENCE_CENTS) insights.push({ kind: "unplanned", cents: unplanned });
   }
   return { finishedCount: finished.length, categories, insights: insights.sort((a, b) => b.cents - a.cents).slice(0, MAX_INSIGHTS) };
 }

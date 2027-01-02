@@ -70,7 +70,32 @@ it("says nothing about what is usual with too few finished months", () => {
   expect(buildOverview(rows, "2026-04", "2026-03")).toMatchObject({ categories: [], insights: [{ kind: "unplanned", cents: 1000 }] });
 });
 
-it("lists at most five, largest first, and never office costs that are paid back", () => {
+it("leaves costs the office pays back out of where to save, whatever their category", () => {
+  const rows = [
+    ...SPRING.map((month) => spent(month, "restaurants", 100)),
+    spent("2026-04", "restaurants", 400, { isMajor: false, officeCents: 40000, unplannedCents: 40000 }),
+  ];
+  const overview = buildOverview(rows, "2026-04", "2026-04")!;
+  expect(overview.categories).toEqual([{ category: "restaurants", cents: 50000, usualCents: 10000 }]);
+  expect(overview.insights).toEqual([]);
+});
+
+it("ignores a difference too small to show and an entry dated in the future", () => {
+  const rows = [...SPRING.map((month) => spent(month, "groceries", 100)), spent("2026-04", "groceries", 0.2), spent("2028-04", "gifts", 900)];
+  const overview = buildOverview(rows, "2026-04", "2026-04")!;
+  expect(overview.insights).toEqual([]);
+  expect(overview.savedCents).toBe(-40020);
+});
+
+it("marks only the current month unfinished until the household says otherwise", () => {
+  const unfinished = (finishedThrough: string | null) =>
+    buildOverview(groceries(SPRING), "2026-04", finishedThrough)!.months.filter((m) => !m.isFinished).map((m) => m.month);
+  expect(unfinished(null)).toEqual(["2026-04"]);
+  expect(unfinished("2026-02")).toEqual(["2026-03", "2026-04"]);
+  expect(unfinished("2024-02")).toEqual(SPRING);
+});
+
+it("lists at most five, largest first", () => {
   const more: MoneyCategory[] = ["car", "gifts", "home", "fees", "travel", "shopping"];
   const rows = [
     ...groceries(SPRING),

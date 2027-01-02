@@ -12,17 +12,19 @@ const whole = (cents: number) => formatCents(cents, { whole: true });
 const kept = (cents: number) => (cents >= 0 ? `${whole(cents)} kept` : `${whole(-cents)} over`);
 
 /** Money in beside money spent. The slider over the bars picks a month by tap, drag, hover or arrow key. */
-export function MonthChart({ months, start, hrefStart }: { months: MonthFigures[]; start: number; hrefStart: string }) {
+export function MonthChart({ months, start, hrefStart, isMarked }: { months: MonthFigures[]; start: number; hrefStart: string; isMarked: boolean }) {
   const [selected, setSelected] = useState(start);
-  const open = months[selected];
+  // Only while the mouse is over the bars, so moving away to the link keeps the month that was picked.
+  const [hovered, setHovered] = useState<number | null>(null);
+  const shown = hovered ?? selected;
+  const open = months[shown];
   const top = axisTop(Math.max(...months.flatMap((m) => [m.receivedCents, m.spentCents])));
   const height = (cents: number) => ({ height: `${(Math.max(cents, 0) / top) * 100}%` });
-  const hasUnfinished = months.some((m) => m.isFinished) && months.some((m) => !m.isFinished);
 
-  const pickAt = (e: MouseEvent<HTMLInputElement>) => {
+  const monthAt = (e: MouseEvent<HTMLInputElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const at = Math.floor(((e.clientX - box.left) / box.width) * months.length);
-    setSelected(Math.min(Math.max(at, 0), months.length - 1));
+    return Math.min(Math.max(at, 0), months.length - 1);
   };
 
   return (
@@ -48,26 +50,30 @@ export function MonthChart({ months, start, hrefStart }: { months: MonthFigures[
             {[1, 0.5, 0].map((part) => <span key={part} className="absolute inset-x-0 border-t border-(--color-border)" style={{ bottom: `${part * 100}%` }} />)}
           </div>
           <input
-            type="range" min={0} max={months.length - 1} value={selected} aria-label="Month"
+            type="range" min={0} max={months.length - 1} value={shown} aria-label="Month"
             aria-valuetext={`${monthLabel(open.month)}: ${whole(open.receivedCents)} in, ${whole(open.spentCents)} spent, ${kept(open.keptCents)}`}
             className={`${styles.slider} absolute inset-0 z-10 m-0 size-full`} style={{ "--months": months.length } as CSSProperties}
-            onChange={(e) => setSelected(Number(e.target.value))} onClick={pickAt}
-            onPointerMove={(e) => e.pointerType === "mouse" && pickAt(e)}
+            onChange={(e) => { setHovered(null); setSelected(Number(e.target.value)); }} onClick={(e) => setSelected(monthAt(e))}
+            onPointerMove={(e) => e.pointerType === "mouse" && setHovered(monthAt(e))} onPointerLeave={() => setHovered(null)}
           />
           <ol aria-hidden className="relative flex rounded-sm">
             {months.map((m, i) => (
-              <li key={m.month} className={`min-w-0 flex-1 rounded-sm ${i === selected ? "bg-(--color-accent-subtle)" : ""}`}>
-                <span className={`flex h-44 items-end justify-center gap-0.5 px-0.5 ${hasUnfinished && !m.isFinished ? "opacity-50" : ""}`}>
+              <li key={m.month} className={`min-w-0 flex-1 rounded-sm ${i === shown ? "bg-(--color-accent-subtle)" : ""}`}>
+                <span className={`flex h-44 items-end justify-center gap-0.5 px-0.5 ${!m.isFinished ? "opacity-50" : ""}`}>
                   <span className={`${styles.received} w-full max-w-4 rounded-t-xs`} style={height(m.receivedCents)} />
                   <span className={`${styles.spent} w-full max-w-4 rounded-t-xs`} style={height(m.spentCents)} />
                 </span>
-                <span className={`block pt-2 pb-1 text-center text-xs ${i === selected ? "font-semibold" : "text-(--color-text-secondary)"}`}>{monthLabel(m.month).slice(0, 3)}</span>
+                <span className={`block pt-2 pb-1 text-center text-xs ${i === shown ? "font-semibold" : "text-(--color-text-secondary)"}`}>{monthLabel(m.month).slice(0, 3)}</span>
               </li>
             ))}
           </ol>
         </div>
       </div>
-      {hasUnfinished && <p className="pt-2 text-xs text-(--color-text-secondary)">Pale months are not finished yet.</p>}
+      {months.some((m) => !m.isFinished) && (
+        <p className="pt-2 text-xs text-(--color-text-secondary)">
+          Pale months are not finished yet.{!isMarked && " Others may be half entered until you say which month is finished."}
+        </p>
+      )}
     </div>
   );
 }

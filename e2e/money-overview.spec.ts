@@ -92,6 +92,14 @@ test("the overview adds up, and compares only finished months", async ({ page })
   await expect(byMonth).toContainText(`${label(monthsAgo(4))}: $1,500 kept`);
   await expect(byMonth).toContainText("From savings, not in the chart$2,500");
 
+  // Passing over other months on the way to the link does not change the one picked.
+  if (!test.info().project.use.isMobile) {
+    await slider.hover({ position: { x: box.width - 2, y: box.height / 2 } });
+    await expect(byMonth).toContainText(`${label(monthsAgo(0))}: $7 over`);
+    await byMonth.getByRole("heading").hover();
+    await expect(byMonth.getByRole("link", { name: `Open ${label(monthsAgo(4))}` })).toBeVisible();
+  }
+
   await byMonth.getByText("Show the numbers").click();
   const short = (month: string) => label(month).replace(/^(\w{3})\w*/, "$1");
   await expect(byMonth.getByRole("row", { name: new RegExp(`^${short(monthsAgo(4))}`) })).toHaveText(`${short(monthsAgo(4))}$3,000$1,500$1,500$2,500`);

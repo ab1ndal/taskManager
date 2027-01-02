@@ -8,7 +8,7 @@ import { HouseholdPicker } from "./household-picker";
 import styles from "./money.module.css";
 import { MonthChart } from "./month-chart";
 import { addMonths, monthLabel } from "./months";
-import { MIN_MONTHS, type CategoryFigures, type Overview } from "./overview";
+import { MIN_DIFFERENCE_CENTS, MIN_MONTHS, type CategoryFigures, type Overview } from "./overview";
 import { ViewTabs } from "./view-tabs";
 
 const whole = (cents: number) => formatCents(cents, { whole: true });
@@ -16,7 +16,7 @@ const heading = "text-lg font-semibold";
 const note = "text-sm text-(--color-text-secondary)";
 
 function difference({ cents, usualCents }: CategoryFigures): string {
-  if (cents === usualCents) return "Same as usual";
+  if (Math.abs(cents - usualCents) < MIN_DIFFERENCE_CENTS) return "Same as usual";
   return cents > usualCents ? `${whole(cents - usualCents)} more than usual` : `${whole(usualCents - cents)} less than usual`;
 }
 
@@ -76,7 +76,7 @@ export function OverviewView({
         <div className="min-w-0 space-y-10">
           <section aria-labelledby="by-month">
             <h2 id="by-month" className={`${heading} pb-2`}>Month by month</h2>
-            <MonthChart key={finishedThrough} months={months} start={start === -1 ? months.length - 1 : start} hrefStart={hrefStart} />
+            <MonthChart key={finishedThrough} months={months} start={start === -1 ? months.length - 1 : start} hrefStart={hrefStart} isMarked={finishedThrough !== null} />
             <details className="pt-2">
               <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-(--color-accent-text) underline underline-offset-4">Show the numbers</summary>
               <table className="w-full text-right text-sm tabular-nums">
@@ -121,6 +121,7 @@ export function OverviewView({
         <div className="min-w-0 space-y-10">
           <section aria-labelledby="where-to-save">
             <h2 id="where-to-save" className={`${heading} pb-2`}>Where to save</h2>
+            {insights.length > 0 && office.spentCents > 0 && <p className={`pb-2 ${note}`}>Office costs are left out, because they are paid back.</p>}
             {insights.length > 0 && (
               <ul className="mb-4">
                 {insights.map((insight) => (
@@ -144,7 +145,7 @@ export function OverviewView({
                   ? "Say which month you have finished entering, so a half-entered month is not mistaken for a saving."
                   : finishedCount <= MIN_MONTHS
                     ? `This needs ${MIN_MONTHS + 1} finished months to compare. You have ${finishedCount}.`
-                    : `Nothing was above usual in ${month}.`}
+                    : `Nothing you pay for yourself was above usual in ${month}.`}
               </p>
             )}
             {ended.length > 0 && <FinishedPicker workspaceId={workspaceId} options={ended} value={finishedThrough} />}
