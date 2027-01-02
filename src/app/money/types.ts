@@ -24,3 +24,5 @@ export type Card = { id: string; name: string };
 export type Member = { id: string; name: string };
 /** A past expense, for guessing categories, spotting duplicates, and the usual bills. */
 export type PastExpense = { date: string; description: string; amountCents: number; category: MoneyCategory };
+
+export type Mode = Entry["kind"];

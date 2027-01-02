@@ -53,7 +53,7 @@ function assertReferences(error: { code?: string } | null) {
 
 export async function saveEntries(
   input: z.input<typeof saveEntriesSchema>
-): Promise<ActionResult<{ saved: number }>> {
+): Promise<ActionResult<{ ids: string[] }>> {
   return run("saveEntries", async () => {
     const { workspaceId, batchId, entries } = parseInput(saveEntriesSchema, input);
     const { userId } = await authorize(workspaceId);
@@ -83,7 +83,7 @@ export async function saveEntries(
     assertNoError("save entries", { error });
 
     revalidatePath("/money");
-    return { saved: data?.length ?? 0 };
+    return { ids: (data ?? []).map((row) => row.id as string) };
   });
 }
 

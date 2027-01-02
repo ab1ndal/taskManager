@@ -56,7 +56,7 @@ const save = (workspaceId: string, entry: unknown = coffee) =>
 it("saves with who entered it and a key that makes a retry harmless", async () => {
   const write = jest.fn().mockResolvedValue({ data: [{ id: ENTRY }], error: null });
   setup(write);
-  expect(await save(HOME)).toEqual({ ok: true, saved: 1 });
+  expect(await save(HOME)).toEqual({ ok: true, ids: [ENTRY] });
   expect(write).toHaveBeenCalledWith(
     [expect.objectContaining({ workspace_id: HOME, entered_by_member_id: ME, batch_id: BATCH, batch_index: 7, amount_cents: 450, income_source: null })],
     { onConflict: "workspace_id,batch_id,batch_index", ignoreDuplicates: true }

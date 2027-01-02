@@ -8,7 +8,8 @@ only until the owner says to publish them: docs/superpowers/{plans,specs}/2027-0
 
 - [x] Invite-only households live (migration 038)
 - [x] Migration 039 applied to dev. Not applied to production yet; apply it before the code is served
-- [x] Month screen with fast entry by card, duplicates pointed out, statement-total check
+- [x] Month screen as a sheet: day, what, amount; asks for a category only when unsure
+- AG Grid was rejected: pasting from Excel is in its paid edition only
 - [ ] Load the old sheets (git-ignored importer and review file in .superpowers/money-import)
 - [ ] Budgets, overview, subscriptions, best card
 

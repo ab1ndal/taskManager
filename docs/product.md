@@ -260,12 +260,15 @@ screen instead of a misleading empty list.
 A household logs what came in and what went out, by month. Only its members can see it. Any past month can be opened
 and added to, because entry often happens a month or two late.
 
-Adding starts from one card and person, then takes one line per purchase: `12 corner bakery 6.07+5.51`. The day is
-optional, `11/3` names another month, a minus is a refund, and a plus before a word starts another purchase. The category
-comes from the household's own past entries and can be changed before saving.
+Entry works like a spreadsheet. One row is always ready: day, where or what, amount. Enter saves it in the background and
+starts the next row. Rows can be pasted from Excel, and saved cells are edited in place. Card and person are set once and
+stay. An amount can be a sum, and a minus is a refund.
 
-No expense may be lost. A line that cannot be read stays with its reason, unsaved rows stay on the device, a possible
-duplicate is pointed out and never dropped, and the statement total shows what is still missing.
+The category comes from what the household bought before, so a known place fills itself in. When that says too little, the
+app asks with one tap and remembers the answer.
+
+No expense may be lost. A row stays on the device until the server confirms it, a pasted line that cannot be read stays
+with its reason, and a possible duplicate is added and pointed out, never dropped.
 
 Office costs count in the month and are also totalled for claiming. Medical costs are marked to claim the same way.
 Costs paid from savings are listed but not counted in the month. Each month has its own colour; labels and icons carry

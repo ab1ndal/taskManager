@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { formatCents, parseAmount } from "./amount";
 import { INCOME_SOURCE_SLUGS, MONEY_CATEGORY_SLUGS } from "./categories";
 import { addMonths, daysInMonth, isMonth, monthRange, weeksOf } from "./months";
+import { readPasted } from "./pasted";
 import { parseLine } from "./quick-line";
-import { findDuplicate, guessCategory, guessIncomeSource, statementGap, usualThisMonth } from "./suggest";
+import { findDuplicate, guessCategory, guessIncomeSource } from "./suggest";
 import { summarizeMonth } from "./summary";
 import type { Entry, PastExpense } from "./types";
 
@@ -99,16 +100,14 @@ describe("suggestions", () => {
   it("guesses where money came from", () => {
     expect(["Salary", "Office reimbursement", "Shoe refund", "Gift"].map(guessIncomeSource)).toEqual(["salary", "reimbursement", "refund", "other"]);
   });
-  it("offers a bill once, with its last amount, until it is entered", () => {
-    expect(usualThisMonth(history, "2026-11").map((e) => [e.description, e.amountCents])).toEqual([["Streaming", 1700]]);
-    expect(usualThisMonth([...history, past("2026-11-03", "streaming", 1700, "subscriptions")], "2026-11")).toEqual([]);
+  it("asks when the words point to several things, and knows food words without any history", () => {
+    const mixed = [past("2026-09-01", "Plaza gift", 100, "gifts"), past("2026-09-02", "Plaza parking", 100, "car")];
+    expect(guessCategory("Plaza", mixed)).toBeNull();
+    expect(guessCategory("Blue Door Cafe", [])).toBe("restaurants");
   });
   it("points at a possible duplicate", () => {
     expect(findDuplicate({ date: "2026-10-03", amountCents: 500 }, history)).toBe("Coffee Roasters");
     expect(findDuplicate({ date: "2026-10-04", amountCents: 500 }, history)).toBeNull();
-  });
-  it("counts refunds against the statement", () => {
-    expect(statementGap(10000, [{ amountCents: 8000, isRefund: false }, { amountCents: 500, isRefund: true }])).toBe(2500);
   });
 });
 
@@ -126,5 +125,24 @@ it("keeps big one-offs out of the month and office costs in it", () => {
   expect(summarizeMonth(entries)).toEqual({
     spentCents: 1500, receivedCents: 5100, keptCents: 3600, majorCents: 90000, unplannedCents: 200,
     office: { spentCents: 300, repaidCents: 100 }, medical: { spentCents: 0, repaidCents: 0 },
+  });
+});
+
+describe("readPasted", () => {
+  const read = (text: string) => readPasted(text, "2026-11", "2026-11-01");
+  it("reads rows copied from the old sheet, in either column order", () => {
+    expect(read("11/3/2026\t$6.07\tRestaurants\tCorner bakery\n2026-11-04\tTaxi home\t=5+6\t")).toEqual({
+      rows: [
+        { date: "2026-11-03", description: "Corner bakery", amountCents: 607, isRefund: false, category: "restaurants" },
+        { date: "2026-11-04", description: "Taxi home", amountCents: 1100, isRefund: false, category: null },
+      ],
+      failed: [],
+    });
+  });
+  it("keeps a row that only names its category, and returns what it cannot read", () => {
+    expect(read("11/1/2026\t2400\tRent\nDate\tAmount\tWhat")).toMatchObject({
+      rows: [{ description: "Rent", category: "rent", amountCents: 240000 }],
+      failed: [{ text: "Date Amount What" }],
+    });
   });
 });

@@ -18,69 +18,91 @@ async function clear() {
 test.beforeEach(clear);
 test.afterEach(clear);
 
-const dialog = (page: Page) => page.getByRole("dialog").first();
-async function type(page: Page, line: string) {
-  await dialog(page).getByLabel("Day, what, amount").fill(line);
-  await page.keyboard.press("Enter");
+const sheet = (page: Page, name: "New expense" | "New money in" = "New expense") => page.getByRole("group", { name });
+/** Day, Tab, what, Tab, amount, Enter: the keys a person would press in Excel. */
+async function enter(page: Page, day: string, what: string, amount: string, name?: "New money in") {
+  await sheet(page, name).getByLabel("Day").click();
+  for (const text of [day, what, amount]) {
+    await page.keyboard.type(text);
+    await page.keyboard.press(text === amount ? "Enter" : "Tab");
+  }
+}
+async function saved() {
+  const { data, error } = await adminClient().from("money_entries").select("description, amount_cents, category, card_id, entered_by_member_id")
+    .eq("workspace_id", await householdId()).order("created_at");
+  if (error) throw error;
+  return data;
 }
 
-test("a card's statement goes in line by line, survives closing, and is saved once", async ({ page }) => {
+test("rows go in like a spreadsheet, and only an unknown place asks for its category", async ({ page }) => {
   await page.goto("/money?month=2026-11");
-  await page.getByRole("button", { name: "Add expenses" }).click();
-  await dialog(page).getByRole("combobox", { name: /^Card/ }).selectOption("add");
-  await dialog(page).getByLabel("Card nickname, never its number").fill("Blue card");
-  await dialog(page).getByRole("button", { name: "Add card" }).click();
-  await expect(dialog(page).getByRole("combobox", { name: /^Card/ }).locator("option:checked")).toHaveText(/Blue card|New card/);
+  await page.getByLabel("Card", { exact: true }).selectOption("add");
+  await page.getByLabel("Card nickname, never its number").fill("Blue card");
+  await page.getByRole("button", { name: "Add card" }).click();
+  await expect(page.getByLabel("Card", { exact: true }).locator("option:checked")).toHaveText("Blue card");
 
-  await type(page, "12 corner bakery 6.07 + cafe 5.51");
-  await type(page, "team lunch 20");
-  await type(page, "no amount here");
-  await expect(dialog(page).getByText("Add the amount at the end.")).toBeVisible();
-  await expect(dialog(page).getByRole("button", { name: /^Save/ })).toBeDisabled();
+  await enter(page, "12", "corner bakery", "6.07+5.51");
+  await expect(page.getByLabel("Amount of corner bakery")).toHaveValue("11.58");
+  await expect(page.getByLabel("Category of corner bakery")).toHaveValue("restaurants");
+  await expect(sheet(page).getByLabel("Day")).toBeFocused();
 
-  await dialog(page).getByRole("button", { name: "Close" }).click();
+  await enter(page, "13", "Saffron", "20");
+  const ask = page.getByRole("region", { name: "What is Saffron?" });
+  await expect(ask).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Add expenses" }).click();
-  await dialog(page).getByRole("button", { name: "Fix" }).click();
-  await dialog(page).getByLabel("Day, what, amount").fill("14 tyre repair 30");
-  await page.keyboard.press("Enter");
+  await ask.getByRole("button", { name: "Restaurants" }).click();
+  await expect(page.getByLabel("Category of Saffron")).toHaveValue("restaurants");
 
-  for (const name of ["corner bakery", "cafe"]) await dialog(page).getByLabel(`Category of ${name}`).selectOption("restaurants");
-  await dialog(page).getByLabel("Category of team lunch").selectOption("office");
-  await dialog(page).getByLabel("Category of tyre repair").selectOption("car");
-  await dialog(page).getByRole("button", { name: "Unplanned" }).first().click();
-  await dialog(page).getByLabel("Statement total, optional").fill("70");
-  await expect(dialog(page).getByRole("status")).toHaveText("$8.42 still missing.");
-  await dialog(page).getByRole("button", { name: "Save 4" }).click();
-
-  const spent = page.getByRole("region", { name: "Spent", exact: true });
-  await expect(spent.getByRole("button", { name: /team lunch Office/ })).toBeVisible();
-  await expect(spent.getByRole("button", { name: /tyre repair Unplanned/ })).toBeVisible();
-  const { data } = await adminClient().from("money_entries").select("amount_cents, card_id, entered_by_member_id").eq("workspace_id", await householdId());
-  expect(data).toHaveLength(4);
-  expect(data!.every((e) => e.card_id && e.entered_by_member_id)).toBe(true);
-
-  // The same line again: pointed out, category remembered.
-  await page.getByRole("button", { name: "Add expenses" }).click();
-  await type(page, "12 corner bakery 6.07");
-  await expect(dialog(page).getByText(/Same day and amount as/)).toBeVisible();
-  await expect(dialog(page).getByLabel("Category of corner bakery")).toHaveValue("restaurants");
+  await enter(page, "14", "saffron", "31");
+  await expect(page.getByLabel("Amount of saffron", { exact: true })).toHaveValue("31.00");
+  await expect(ask).toBeHidden();
+  const rows = await saved();
+  expect(rows.map((r) => [r.description, r.amount_cents, r.category])).toEqual([
+    ["corner bakery", 1158, "restaurants"], ["Saffron", 2000, "restaurants"], ["saffron", 3100, "restaurants"],
+  ]);
+  expect(rows[2].card_id && rows[2].entered_by_member_id).toBeTruthy();
 });
 
-test("money in is added, corrected, and deleted", async ({ page, isMobile }) => {
+test("rows pasted from Excel are saved, and a line that cannot be read stays", async ({ page }) => {
+  await page.goto("/money?month=2026-11");
+  await sheet(page).getByLabel("What").evaluate((input) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "Date\tAmount\tWhat\n11/3/2026\t$6.07\tCorner bakery\n11/4/2026\t2,400.00\tRent");
+    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByLabel("Amount of Rent")).toHaveValue("2,400.00");
+  await page.reload();
+  await expect(page.getByText("Date Amount What")).toBeVisible();
+  await page.getByRole("button", { name: "Discard Date Amount What" }).click();
+  await expect(page.getByText("Date Amount What")).toBeHidden();
+  expect(await saved()).toHaveLength(2);
+});
+
+test("a lost connection keeps the row and saves it once", async ({ page, context }) => {
+  await page.goto("/money?month=2026-11");
+  await context.setOffline(true);
+  await enter(page, "5", "pizza", "18");
+  await expect(page.getByText("1 not saved yet. Kept on this device.")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByLabel("Amount of pizza")).toHaveValue("18.00");
+  expect(await saved()).toHaveLength(1);
+});
+
+test("a saved cell is corrected in place, and a row can be deleted", async ({ page, isMobile }) => {
   await page.goto("/money?month=2026-11");
   if (isMobile) await page.getByRole("button", { name: "Money in", exact: true }).click();
-  await page.getByRole("button", { name: "Add money in" }).click();
-  await type(page, "15 salary 2100");
-  await dialog(page).getByRole("button", { name: "Save 1" }).click();
-  await page.getByRole("button", { name: /^salary Salary, Test Runner, Nov 15/ }).click();
-  await expect(dialog(page).getByText(/Added by Test Runner on/)).toBeVisible();
-  await dialog(page).getByLabel("Amount").fill("2000+50");
-  await dialog(page).getByRole("button", { name: "Save" }).click();
-  const row = page.getByRole("button", { name: /^salary .*\$2,050\.00/ });
-  await expect(row).toBeVisible();
-  await row.click();
-  await dialog(page).getByRole("button", { name: "Delete" }).click();
+  await enter(page, "15", "salary", "2100", "New money in");
+  const amount = page.getByLabel("Amount of salary");
+  await expect(amount).toHaveValue("2,100.00");
+  await amount.fill("2000+50");
+  await amount.press("Enter");
+  await expect(amount).toHaveValue("2,050.00");
+  await page.reload();
+  if (isMobile) await page.getByRole("button", { name: "Money in", exact: true }).click();
+  await expect(amount).toHaveValue("2,050.00");
+  await page.getByRole("button", { name: "More for salary" }).click();
+  await expect(page.getByText(/Added by Test Runner on/)).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("button", { name: "Confirm deleting salary" }).click();
   await expect(page.getByText("No money in yet.")).toBeVisible();
 });
@@ -96,7 +118,7 @@ for (const scheme of ["light", "dark"] as const) {
     ]);
     if (error) throw error;
     await page.goto("/money?month=2026-11");
-    await expect(page.getByText("Phone screen")).toBeVisible();
+    await expect(page.getByLabel("Amount of Phone screen")).toBeVisible();
     const check = async () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
       await page.evaluate(readFileSync(require.resolve("axe-core/axe.min.js"), "utf8"));
@@ -109,10 +131,9 @@ for (const scheme of ["light", "dark"] as const) {
     };
     await check();
     await page.screenshot({ path: `test-results/money-${test.info().project.name}-${scheme}-month.png` });
-    await page.getByRole("button", { name: "Add expenses" }).click();
-    await type(page, "12 corner bakery 6.07+5.51");
-    await type(page, "shoes returned -20");
-    const short = await dialog(page).locator("button, input, select").evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.outerHTML.slice(0, 120)));
+    await enter(page, "12", "Saffron", "20");
+    await expect(page.getByRole("region", { name: "What is Saffron?" })).toBeVisible();
+    const short = await page.locator("main").locator("button, input, select").evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height > 0 && el.getBoundingClientRect().height < 44).map((el) => el.outerHTML.slice(0, 120)));
     expect(short).toEqual([]);
     await check();
     await page.screenshot({ path: `test-results/money-${test.info().project.name}-${scheme}-add.png` });
