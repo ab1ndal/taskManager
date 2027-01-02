@@ -27,7 +27,20 @@ export function summarizeMonth(entries: readonly Entry[]) {
 
 export type MonthSummary = ReturnType<typeof summarizeMonth>;
 
+/** One group per day that has entries, in the order given: a statement is checked day by day. */
+export function byDay<T extends { date: string }>(entries: readonly T[]): { date: string; rows: T[] }[] {
+  const days: { date: string; rows: T[] }[] = [];
+  for (const entry of entries) {
+    const last = days.at(-1);
+    if (last?.date === entry.date) last.rows.push(entry);
+    else days.push({ date: entry.date, rows: [entry] });
+  }
+  return days;
+}
+
 /** "12%", or nothing when there is no whole to take a share of. */
 export function share(partCents: number, wholeCents: number): string {
-  return wholeCents > 0 ? `${Math.round((partCents / wholeCents) * 100)}%` : "";
+  if (wholeCents <= 0) return "";
+  const percent = Math.round((partCents / wholeCents) * 100);
+  return percent === 0 && partCents > 0 ? "<1%" : `${percent}%`;
 }

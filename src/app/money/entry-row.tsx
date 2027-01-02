@@ -10,14 +10,13 @@ import { formatCents, parseAmount } from "./amount";
 import { categoryLabel, defaultClaim, incomeSourceLabel, MONEY_CATEGORIES, type IncomeSource, type MoneyCategory } from "./categories";
 import { CategoryIcon } from "./category-look";
 import type { EntryInput } from "./entry-schema";
-import styles from "./money.module.css";
 import { addMonths, dayIn, daysInMonth, shortDay } from "./months";
 import { answer, discard, enqueue, retryAll, useOutbox, type NewRow, type Waiting } from "./outbox";
 import { readPasted, type PastedRow } from "./pasted";
 import { parseLine } from "./quick-line";
 import { findDuplicate, guessCategory, guessIncomeSource, guessRepays } from "./suggest";
 import type { Card, Entry, Member, Mode, PastExpense } from "./types";
-import { field, label, quietButton } from "./ui";
+import { field, label, primaryButton, quietButton } from "./ui";
 
 const ADD_CARD = "add";
 /** The card this person last entered here, so coming back halfway through a statement carries on with it. */
@@ -56,6 +55,7 @@ export function EntryRow({
   const [newCard, setNewCard] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [twins, setTwins] = useState<string[]>([]);
   const dayRef = useRef<HTMLInputElement>(null);
   const whatRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -77,10 +77,16 @@ export function EntryRow({
   /** A possible duplicate is added and pointed out, never skipped: two equal coffees are both real. */
   const addRows = (rows: PastedRow[], unread: NewRow[] = []) => {
     const known = [...entries, ...past, ...waiting.flatMap((w) => (w.state === "unread" ? [] : [w.entry]))];
-    const twins = rows.filter((r) => !r.isRefund && findDuplicate(r, known));
-    const added = rows.length === 1 ? `Added ${rows[0].description}, ${shortDay(rows[0].date)}, ${formatCents(rows[0].amountCents)}.` : `Added ${rows.length}.`;
-    setNote(twins.length ? `${added} Check ${twins.map((t) => t.description).join(", ")}: same day and amount as another entry.` : added);
-    enqueue(workspaceId, mode, [...rows.map(toRow), ...unread]);
+    const found = rows.flatMap((r, i) => {
+      const twin = r.isRefund ? null : findDuplicate(r, [...known, ...rows.slice(0, i).filter((other) => !other.isRefund)]);
+      return twin ? [`${r.description}, ${shortDay(r.date)}, ${formatCents(r.amountCents)} has the same day and amount as ${twin}.`] : [];
+    });
+    setTwins((shown) => [...shown, ...found]);
+    const next = rows.map(toRow);
+    // A row that waits for its category is not added yet, and the question below says so.
+    const sent = rows.filter((_, i) => next[i].state === "sending");
+    setNote(sent.length === 0 ? "" : sent.length === 1 ? `Added ${sent[0].description}, ${shortDay(sent[0].date)}, ${formatCents(sent[0].amountCents)}.` : `Added ${sent.length}.`);
+    enqueue(workspaceId, mode, [...next, ...unread]);
   };
 
   const fail = (message: string, ref: React.RefObject<HTMLInputElement | null>) => {
@@ -119,6 +125,9 @@ export function EntryRow({
   const asked = waiting.find((w) => w.state === "ask");
   const failed = waiting.filter((w) => w.state === "failed");
   const unread = waiting.filter((w) => w.state === "unread");
+  const sending = waiting.filter((w) => w.state === "sending").length;
+  // "Added" only once the server has it.
+  const status = problem ? "" : sending > 0 ? `Saving ${sending}…` : failed.length > 0 ? "" : note;
   const danger = "mt-2 rounded-sm bg-(--color-danger-surface) px-2 text-sm text-(--color-danger-text)";
   const link = "min-h-11 shrink-0 px-2 font-semibold underline";
 
@@ -138,10 +147,10 @@ export function EntryRow({
   const prefix = "pointer-events-none absolute inset-y-0 left-3 flex items-center text-base font-normal text-(--color-text-secondary) sm:text-sm";
 
   return (
-    <section aria-label="Add" className={`${styles.panel} relative -mt-10 rounded-lg bg-(--color-surface) p-3 sm:p-4`}>
+    <section aria-label="Add" className={`relative -mt-10 rounded-lg shadow-(--shadow-card) bg-(--color-surface) p-3 sm:p-4`}>
       <div role="group" aria-label="What to add" className="mb-3 inline-flex rounded-sm bg-(--color-surface-sunken) p-0.5">
         {(["expense", "income"] as const).map((m) => (
-          <button key={m} type="button" aria-pressed={mode === m} onClick={() => onMode(m)} className={`min-h-11 rounded-sm px-4 text-sm transition-colors duration-150 ${mode === m ? styles.chosen : "text-(--color-text-secondary) hover:text-(--color-text-primary)"}`}>
+          <button key={m} type="button" aria-pressed={mode === m} onClick={() => onMode(m)} className={`min-h-11 rounded-sm px-4 text-sm transition-colors duration-150 ${mode === m ? "bg-(--color-accent-subtle) font-semibold text-(--color-accent-text)" : "text-(--color-text-secondary) hover:text-(--color-text-primary)"}`}>
             {m === "expense" ? "Spent" : "Money in"}
           </button>
         ))}
@@ -215,7 +224,7 @@ export function EntryRow({
             </select>
           </label>
         )}
-        <button type="button" onClick={submit} className={`${styles.add} inline-flex min-h-11 items-center justify-center gap-2 rounded-sm px-5 text-sm font-semibold active:scale-[0.98]`}>Add <CornerDownLeft size={16} strokeWidth={ICON_STROKE} aria-hidden className="max-sm:hidden" /></button>
+        <button type="button" onClick={submit} className={`${primaryButton} gap-2`}>Add <CornerDownLeft size={16} strokeWidth={ICON_STROKE} aria-hidden className="max-sm:hidden" /></button>
       </div>
 
       {newCard !== null && (
@@ -238,7 +247,14 @@ export function EntryRow({
       )}
 
       {problem && <p role="alert" className="pt-2 text-sm text-(--color-danger-text)">{problem}</p>}
-      <p aria-live="polite" className={`pt-2 text-sm text-(--color-text-secondary) ${note && !problem ? "" : "max-sm:hidden"}`}>{problem ? "" : note || "Enter adds it and starts the next one. You can also paste rows from Excel."}</p>
+      <p aria-live="polite" className={`pt-2 text-sm text-(--color-text-secondary) ${status ? "" : "max-sm:hidden"}`}>{problem ? "" : status || "Enter adds it and starts the next one. You can also paste rows from Excel."}</p>
+
+      {twins.length > 0 && (
+        <div role="status" className="mt-2 flex items-center gap-2 rounded-sm bg-(--color-warning-surface) px-3 text-sm text-(--color-warning-text)">
+          <p className="min-w-0 flex-1 py-2 break-words"><strong>Added twice?</strong> {twins.join(" ")}</p>
+          <button type="button" className={link} onClick={() => setTwins([])}>Dismiss</button>
+        </div>
+      )}
 
       {asked?.state === "ask" && <Ask row={asked} entry={asked.entry} more={waiting.filter((w) => w.state === "ask").length - 1} />}
 
@@ -267,7 +283,7 @@ export function EntryRow({
           {failed.map((w) => (
             <p key={w.batchId} className="flex items-center justify-between gap-2">
               <span className="min-w-0 break-words">{shortDay(w.entry.date)} {w.entry.description} {formatCents(w.entry.amountCents)}. {w.error}</span>
-              <button type="button" className={link} aria-label={`Discard ${w.entry.description}`} onClick={() => discard(w.batchId)}>Discard</button>
+              <button type="button" className={link} aria-label={`Discard ${w.entry.description}`} onClick={() => { setNote(""); discard(w.batchId); }}>Discard</button>
             </p>
           ))}
         </div>

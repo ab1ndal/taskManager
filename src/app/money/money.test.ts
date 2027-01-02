@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { formatCents, parseAmount } from "./amount";
-import { INCOME_SOURCE_SLUGS, MONEY_CATEGORY_SLUGS } from "./categories";
-import { addMonths, daysInMonth, isMonth, monthRange, weeksOf } from "./months";
+import { claimAfter, INCOME_SOURCE_SLUGS, MONEY_CATEGORY_SLUGS } from "./categories";
+import { addMonths, dayLabel, daysInMonth, isMonth, monthRange } from "./months";
 import { readPasted } from "./pasted";
 import { parseLine } from "./quick-line";
 import { findDuplicate, guessCategory, guessIncomeSource, guessRepays } from "./suggest";
-import { share, summarizeMonth } from "./summary";
+import { byDay, share, summarizeMonth } from "./summary";
 import type { Entry, PastExpense } from "./types";
 
 describe("slugs", () => {
@@ -46,11 +46,8 @@ describe("months", () => {
   it("refuses what is not a month", () => {
     expect([undefined, "2026-13", "2026-1", "1999-01", "x"].map((m) => isMonth(m))).toEqual([false, false, false, false, false]);
   });
-  it("covers every day once", () => {
-    const weeks = weeksOf("2026-11");
-    expect(weeks[0]).toEqual({ from: "2026-11-01", to: "2026-11-01" });
-    expect(weeks.at(-1)).toEqual({ from: "2026-11-30", to: "2026-11-30" });
-    expect(weeks).toHaveLength(6);
+  it("names a day in full", () => {
+    expect(dayLabel("2026-11-02")).toBe("Mon, Nov 2");
   });
 });
 
@@ -152,5 +149,19 @@ describe("readPasted", () => {
 });
 
 it("gives shares like the old sheet, and none of nothing", () => {
-  expect([share(2500, 10000), share(-500, 1000), share(100, 0)]).toEqual(["25%", "-50%", ""]);
+  expect([share(2500, 10000), share(-500, 1000), share(100, 0), share(1, 1000), share(0, 1000)]).toEqual(["25%", "-50%", "", "<1%", "0%"]);
+});
+
+it("groups by day, skips days without entries, and loses no row", () => {
+  const rows = ["2026-11-01", "2026-11-02", "2026-11-02", "2026-11-30"].map((date, id) => ({ date, id }));
+  const days = byDay(rows);
+  expect(days.map((d) => [d.date, d.rows.length])).toEqual([["2026-11-01", 1], ["2026-11-02", 2], ["2026-11-30", 1]]);
+  expect(days.flatMap((d) => d.rows)).toEqual(rows);
+});
+
+it("keeps a claim set by hand when the category changes, and moves one that came with it", () => {
+  expect(claimAfter({ category: "transit", claim: "office" }, "car")).toBe("office");
+  expect(claimAfter({ category: "medical", claim: null }, "car")).toBeNull();
+  expect(claimAfter({ category: "medical", claim: "medical" }, "groceries")).toBeNull();
+  expect(claimAfter({ category: "other", claim: null }, "medical")).toBe("medical");
 });
