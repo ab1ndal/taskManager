@@ -17,6 +17,10 @@ async function removePeople() {
   }
   const { error: inviteError } = await admin.from("workspace_invites").delete().eq("email", GUEST.email);
   if (inviteError) throw inviteError;
+  // The member row outlives its user, and a household cannot hold the same name twice.
+  const { error: memberError } = await admin
+    .from("workspace_members").delete().eq("workspace_id", await householdId()).eq("display_name", GUEST.name);
+  if (memberError) throw memberError;
 }
 
 async function householdId(): Promise<string> {
