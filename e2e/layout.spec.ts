@@ -16,6 +16,7 @@ const PAGES = [
   "/groceries?view=buy",
   "/groceries?view=stock",
   "/money",
+  "/money?view=overview",
   "/settings?tab=profile",
   "/settings?tab=board",
 ];

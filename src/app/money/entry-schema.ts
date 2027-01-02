@@ -3,6 +3,7 @@ import * as z from "zod";
 
 import { MAX_AMOUNT_CENTS } from "./amount";
 import { CLAIMS, INCOME_SOURCE_SLUGS, MONEY_CATEGORY_SLUGS } from "./categories";
+import { isMonth } from "./months";
 
 /** The limits migration 039 enforces. Actions are public endpoints, so this is the boundary. */
 const uuid = z.uuid("Expected a UUID");
@@ -54,3 +55,4 @@ export const addCardSchema = z.object({
     .max(60, "Use 60 characters or fewer")
     .refine((n) => !/\d{7,}/.test(n.replace(/[ -]/g, "")), "Use a nickname, never the card number"),
 });
+export const finishedThroughSchema = z.object({ workspaceId: uuid, month: z.string().refine(isMonth, "Pick a month") });

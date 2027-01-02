@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatCents } from "./amount";
@@ -8,13 +7,14 @@ import { categoryLabel, incomeSourceLabel, type MoneyCategory } from "./categori
 import { CategoryIcon, hueStyle, LOOK } from "./category-look";
 import { EditDialog } from "./edit-dialog";
 import { EntryRow } from "./entry-row";
+import { HouseholdPicker } from "./household-picker";
 import styles from "./money.module.css";
 import { MonthHeader } from "./month-header";
 import { dayLabel, monthLabel, weekDay } from "./months";
 import { EntryButton, SavedRow } from "./saved-row";
 import { byDay, share, summarizeMonth } from "./summary";
 import type { Card, Entry, Expense, Income, Member, Mode, PastExpense } from "./types";
-import { columns, field } from "./ui";
+import { columns } from "./ui";
 
 export function MoneyClient({
   workspaceId, households, month, today, me, entries, past, cards, members,
@@ -29,7 +29,6 @@ export function MoneyClient({
   cards: Card[];
   members: Member[];
 }) {
-  const router = useRouter();
   const [shown, setShown] = useState<Mode>("expense");
   const [editing, setEditing] = useState<Entry | null>(null);
 
@@ -55,15 +54,8 @@ export function MoneyClient({
 
   return (
     <main className="pb-[calc(3rem+env(safe-area-inset-bottom))]">
-      <MonthHeader month={month} today={today} summary={summary} byCategory={byCategory} hrefFor={hrefFor} canJump={shown === "expense" && byCategory.length > 0}>
-        {households.length > 1 && (
-          <select
-            aria-label="Household" className={`${field} max-w-52`} value={workspaceId}
-            onChange={(e) => router.push(`/money?${new URLSearchParams({ month, workspace: e.target.value })}`)}
-          >
-            {households.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-          </select>
-        )}
+      <MonthHeader workspaceId={workspaceId} month={month} today={today} summary={summary} byCategory={byCategory} hrefFor={hrefFor} canJump={shown === "expense" && byCategory.length > 0}>
+        <HouseholdPicker households={households} workspaceId={workspaceId} keep={{ month }} />
       </MonthHeader>
 
       <div className="mx-auto w-full max-w-6xl px-2 sm:px-4">

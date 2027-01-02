@@ -275,3 +275,12 @@ with its reason, and a possible duplicate is added and pointed out, never droppe
 Office costs count in the month and are also totalled for claiming. Medical costs are marked to claim the same way.
 Costs paid from savings are listed but not counted in the month. Months are tabs, each with its own colour; labels and icons carry
 the meaning.
+
+**Overview** shows the household's spending over time. It has the total saved since the first entry, money in beside money
+spent for the last 12 months, each category against what is usual, and what the office still owes. Costs paid from savings
+count in the total saved and are named beside a month, never added to its spending.
+
+The household says which month it has **finished entering through**. Only months up to that one are compared, so a
+half-entered month never looks like a saving. Usual is the median of up to six finished months before, and needs at least
+three. **Where to save** lists at most five amounts, largest first: categories above usual, and unplanned spending in a
+usual month. It is arithmetic, and no AI reads the data. Office costs are left out because they are paid back.

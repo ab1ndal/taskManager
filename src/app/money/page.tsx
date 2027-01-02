@@ -4,10 +4,13 @@ import { localToday } from "@/app/groceries/categories";
 import { createClient, getUser } from "@/lib/supabase/server";
 import type { Claim, IncomeSource, MoneyCategory } from "./categories";
 import { MoneyClient } from "./money-client";
+import { loadMonthTotals } from "./load-month-totals";
 import { addMonths, isMonth, monthRange } from "./months";
+import { buildOverview } from "./overview";
+import { OverviewView } from "./overview-view";
 import type { Entry, PastExpense } from "./types";
 
-type SearchParams = Promise<{ month?: string; workspace?: string }>;
+type SearchParams = Promise<{ month?: string; view?: string; workspace?: string }>;
 
 /** How far back suggestions look. Also the most rows the API returns at once. */
 const PAST_LIMIT = 1000;
@@ -43,6 +46,24 @@ export default async function MoneyPage({ searchParams }: { searchParams: Search
       <main className="mx-auto w-full max-w-2xl px-3 py-8">
         <p className="text-sm text-(--color-text-secondary)">Money lives in a household workspace. Create one first.</p>
       </main>
+    );
+  }
+
+  if (params.view === "overview") {
+    const [totals, progress] = await Promise.all([
+      loadMonthTotals(supabase, household.id),
+      supabase.from("money_progress").select("finished_through").eq("workspace_id", household.id).maybeSingle(),
+    ]);
+    if (progress.error) throw new Error(`Could not load money: ${progress.error.message}`, { cause: progress.error });
+    const finishedThrough = (progress.data?.finished_through as string | undefined)?.slice(0, 7) ?? null;
+    return (
+      <OverviewView
+        workspaceId={household.id}
+        households={households.map(({ id, name }) => ({ id, name }))}
+        thisMonth={thisMonth}
+        finishedThrough={finishedThrough}
+        overview={buildOverview(totals, thisMonth, finishedThrough)}
+      />
     );
   }
 

@@ -2,10 +2,11 @@ jest.mock("@/lib/supabase/server", () => ({ createClient: jest.fn() }));
 jest.mock("@/lib/supabase/admin", () => ({ createAdminClient: jest.fn() }));
 jest.mock("next/cache", () => ({ revalidatePath: jest.fn() }));
 
+import { localToday } from "@/app/groceries/categories";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { createFakeSupabase, type Tables } from "@/test/supabase-fake";
-import { addCard, deleteEntry, saveEntries, updateEntry } from "./actions";
+import { addCard, deleteEntry, saveEntries, setFinishedThrough, updateEntry } from "./actions";
 import type { EntryInput } from "./entry-schema";
 
 const HOME = "a0000000-0000-4000-8000-000000000001";
@@ -31,6 +32,7 @@ function setup(write?: jest.Mock) {
     ],
     money_entries: [{ id: ENTRY, workspace_id: HOME, description: "Tea" }, { id: FOREIGN, workspace_id: OTHER_HOME, description: "Theirs" }],
     money_cards: [],
+    money_progress: [],
   };
   const fake = createFakeSupabase({ tables, user: { id: "user-1" } });
   (createClient as jest.Mock).mockResolvedValue(fake);
@@ -69,8 +71,10 @@ it.each([["a household the caller is not in", OTHER_HOME], ["a work workspace", 
   expect(await save(workspaceId)).toMatchObject({ ok: false });
   expect(await addCard({ workspaceId, name: "Blue" })).toMatchObject({ ok: false });
   expect(await deleteEntry({ workspaceId, entryId: FOREIGN })).toMatchObject({ ok: false });
+  expect(await setFinishedThrough({ workspaceId, month: "2026-10" })).toMatchObject({ ok: false });
   expect(write).not.toHaveBeenCalled();
   expect(tables.money_cards).toEqual([]);
+  expect(tables.money_progress).toEqual([]);
   expect(tables.money_entries).toHaveLength(2);
 });
 
@@ -101,4 +105,17 @@ it("refuses a card number as a nickname", async () => {
   const tables = setup();
   expect(await addCard({ workspaceId: HOME, name: "Visa 4111 1111 1111 1111" })).toMatchObject({ ok: false });
   expect(tables.money_cards).toEqual([]);
+});
+
+it("stores the finished month as its first day, and only for a month that has ended", async () => {
+  setup();
+  const upsert = jest.fn().mockResolvedValue({ error: null });
+  const admin = (createAdminClient as jest.Mock)();
+  (createAdminClient as jest.Mock).mockReturnValue({ ...admin, from: (table: string) => (table === "money_progress" ? { upsert } : admin.from(table)) });
+  for (const month of ["2099-01", "2026-13", localToday().slice(0, 7)]) {
+    expect(await setFinishedThrough({ workspaceId: HOME, month })).toMatchObject({ ok: false });
+  }
+  expect(upsert).not.toHaveBeenCalled();
+  expect(await setFinishedThrough({ workspaceId: HOME, month: "2026-10" })).toEqual({ ok: true });
+  expect(upsert).toHaveBeenCalledWith({ workspace_id: HOME, finished_through: "2026-10-01" }, { onConflict: "workspace_id" });
 });
